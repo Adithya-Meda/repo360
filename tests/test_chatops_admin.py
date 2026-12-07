@@ -67,8 +67,11 @@ def test_parse_deterministic_admin_plan() -> None:
 
 
 def test_execute_admin_action_dry_run_and_confirm_gate() -> None:
-    with patch("repo360.chatops.admin_actions.requests.put") as mock_put:
-        status, detail = execute_admin_action(
+    with (
+        patch("repo360.chatops.admin_actions.requests.get", return_value=_mock_resp(True, 200, {"days": 90})),
+        patch("repo360.chatops.admin_actions.requests.put") as mock_put,
+    ):
+        status, current, after, note = execute_admin_action(
             "https://api.github.com",
             "tok",
             {"action": "retention", "scope": "repo", "target": "o/r", "days": 14},
@@ -76,21 +79,28 @@ def test_execute_admin_action_dry_run_and_confirm_gate() -> None:
             confirmed=False,
         )
     assert status == "🔍 Dry Run"
-    assert "artifact-and-log-retention" in detail
-    assert "days=14" in detail
+    assert current == "`90 days`"
+    assert after == "`14 days`"
+    assert note == ""
     mock_put.assert_not_called()
 
-    status, _ = execute_admin_action(
-        "https://api.github.com",
-        "tok",
-        {"action": "archive", "scope": "repo", "target": "o/r"},
-        dry_run=False,
-        confirmed=False,
-    )
+    with patch("repo360.chatops.admin_actions.requests.get", return_value=_mock_resp(True, 200, {"archived": False})):
+        status, current, _, note = execute_admin_action(
+            "https://api.github.com",
+            "tok",
+            {"action": "archive", "scope": "repo", "target": "o/r"},
+            dry_run=False,
+            confirmed=False,
+        )
     assert status == "⛔ Blocked"
+    assert current == "`active`"
+    assert "confirm" in note
 
-    with patch("repo360.chatops.admin_actions.requests.patch", return_value=_mock_resp(True, 200, {})) as mock_patch:
-        status, _ = execute_admin_action(
+    with (
+        patch("repo360.chatops.admin_actions.requests.get", return_value=_mock_resp(True, 200, {"archived": False})),
+        patch("repo360.chatops.admin_actions.requests.patch", return_value=_mock_resp(True, 200, {})) as mock_patch,
+    ):
+        status, current, after, _ = execute_admin_action(
             "https://api.github.com",
             "tok",
             {"action": "archive", "scope": "repo", "target": "o/r"},
@@ -98,6 +108,8 @@ def test_execute_admin_action_dry_run_and_confirm_gate() -> None:
             confirmed=True,
         )
     assert status == "✅ Applied"
+    assert current == "`active`"
+    assert after == "`archived`"
     mock_patch.assert_called_once()
 
 
@@ -109,10 +121,16 @@ def test_render_admin_summary() -> None:
     populated_md = render_admin_summary(
         "alice",
         False,
-        [{"action": "retention", "target": "o/r", "status": "✅ Applied", "detail": "Set to 14 days."}],
+        [
+            {"action": "retention", "target": "o/r", "current": "`90 days`", "after": "`14 days`", "status": "✅ Applied", "note": ""},
+            {"action": "archive", "target": "o/r", "current": "`active`", "after": "—", "status": "⛔ Blocked", "note": "Requires confirm."},
+        ],
         "https://example.com/run/1",
     )
-    assert "| `retention` | `o/r` | ✅ Applied |" in populated_md
+    assert "| Action | Target | Current | After | Status |" in populated_md
+    assert "| `retention` | `o/r` | `90 days` | `14 days` | ✅ Applied |" in populated_md
+    assert "<details><summary>Details & Notes</summary>" in populated_md
+    assert "Requires confirm." in populated_md
 
 
 def test_free_flow_multi_action_and_natural_flags() -> None:

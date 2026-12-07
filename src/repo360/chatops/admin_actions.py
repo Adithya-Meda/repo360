@@ -14,11 +14,13 @@ import requests
 from repo360.auth.github_app_auth import GitHubAppAuth
 from repo360.chatops.go_remediate import (
     ALL_CHECKS,
+    CHECK_FILE_MAP,
     _copilot_json,
     _gh_headers,
     discover_accessible_repos,
     execute_remediation_plan_async,
     fetch_issue_context,
+    file_exists_on_branch,
 )
 
 MAX_TARGETS_PER_RUN = 3
@@ -219,14 +221,80 @@ async def resolve_admin_plan_async(
     return [a for a in actions if isinstance(a, dict)][:MAX_TARGETS_PER_RUN]
 
 
+def fetch_current_state(
+    api_base: str,
+    token: str,
+    action: str,
+    scope: str,
+    target: str,
+    checks: Optional[List[str]] = None,
+    repos_meta: Optional[Dict[str, Dict[str, Any]]] = None,
+) -> str:
+    """Fetch the live current value for an admin setting or remediation file."""
+    try:
+        if action == "retention":
+            url = (
+                f"{api_base}/repos/{target}/actions/permissions/artifact-and-log-retention"
+                if scope == "repo"
+                else f"{api_base}/orgs/{target}/actions/permissions/artifact-and-log-retention"
+            )
+            resp = requests.get(url, headers=_gh_headers(token), timeout=REQUEST_TIMEOUT)
+            if resp.ok:
+                days = (resp.json() or {}).get("days")
+                if days is not None:
+                    return f"`{days} days`"
+            return "Unknown"
+
+        if action == "token_permissions":
+            url = (
+                f"{api_base}/repos/{target}/actions/permissions/workflow"
+                if scope == "repo"
+                else f"{api_base}/orgs/{target}/actions/permissions/workflow"
+            )
+            resp = requests.get(url, headers=_gh_headers(token), timeout=REQUEST_TIMEOUT)
+            if resp.ok:
+                perm = (resp.json() or {}).get("default_workflow_permissions")
+                if perm:
+                    return f"`{perm}`"
+            return "Unknown"
+
+        if action in ("push_protection", "archive") and scope == "repo":
+            resp = requests.get(f"{api_base}/repos/{target}", headers=_gh_headers(token), timeout=REQUEST_TIMEOUT)
+            if resp.ok:
+                data = resp.json() or {}
+                if action == "archive":
+                    return "`archived`" if data.get("archived") else "`active`"
+                sec = data.get("security_and_analysis") or {}
+                pp = (sec.get("secret_scanning_push_protection") or {}).get("status")
+                return f"`{pp or 'disabled'}`"
+            return "Unknown"
+
+        if action == "remediate" and checks and repos_meta and target in repos_meta:
+            branch = repos_meta[target].get("default_branch", "main")
+            owner = repos_meta[target].get("owner", "")
+            repo_name = repos_meta[target].get("name", "")
+            states: List[str] = []
+            for chk in checks:
+                if chk in CHECK_FILE_MAP:
+                    fpath, _ = CHECK_FILE_MAP[chk]
+                    exists = file_exists_on_branch(api_base, owner, repo_name, fpath, branch, token)
+                    states.append("Exists" if exists else "Missing")
+                else:
+                    states.append("Workflow check")
+            return ", ".join(dict.fromkeys(states)) or "Unknown"
+    except Exception:  # noqa: BLE001
+        return "Unknown"
+    return "—"
+
+
 def execute_admin_action(
     api_base: str,
     token: str,
     item: Dict[str, Any],
     dry_run: bool,
     confirmed: bool,
-) -> Tuple[str, str]:
-    """Validate and execute one API-based `/admin` action. Returns (status_label, detail)."""
+) -> Tuple[str, str, str, str]:
+    """Validate and execute one API-based `/admin` action. Returns (status, current, after, note)."""
     action = str(item.get("action") or "").strip().lower()
     scope = str(item.get("scope") or "").strip().lower()
     target = str(item.get("target") or "").strip()
@@ -234,65 +302,83 @@ def execute_admin_action(
     if action == "retention":
         days = item.get("days")
         if not isinstance(days, int) or days < 1 or days > 400:
-            return "❌ Invalid", "`retention` requires a number of days between `1` and `400`."
+            return "❌ Invalid", "—", "—", "`retention` requires a number of days between `1` and `400`."
+        current = fetch_current_state(api_base, token, action, scope, target)
+        proposed = f"`{days} days`"
         url = (
             f"{api_base}/repos/{target}/actions/permissions/artifact-and-log-retention"
             if scope == "repo"
             else f"{api_base}/orgs/{target}/actions/permissions/artifact-and-log-retention"
         )
-        payload = {"days": days}
         if dry_run:
-            return "🔍 Dry Run", f"Would `PUT {url}` with `days={days}`."
-        resp = requests.put(url, headers=_gh_headers(token), json=payload, timeout=REQUEST_TIMEOUT)
+            after = f"{proposed} *(no change)*" if current == proposed else proposed
+            return "🔍 Dry Run", current, after, ""
+        resp = requests.put(url, headers=_gh_headers(token), json={"days": days}, timeout=REQUEST_TIMEOUT)
         if resp.ok:
-            return "✅ Applied", f"Set Actions artifact/log retention on `{target}` to `{days}` days."
-        return "❌ Failed", f"GitHub API returned HTTP {resp.status_code}: {resp.text[:250]}"
+            return "✅ Applied", current, proposed, ""
+        return "❌ Failed", current, "—", f"GitHub API HTTP {resp.status_code}: {resp.text[:250]}"
 
     if action == "token_permissions":
         perm = str(item.get("permission") or "").strip().lower()
         if perm not in ("read", "write"):
-            return "❌ Invalid", "`token_permissions` requires `read` or `write`."
+            return "❌ Invalid", "—", "—", "`token_permissions` requires `read` or `write`."
+        current = fetch_current_state(api_base, token, action, scope, target)
+        proposed = f"`{perm}`"
         url = (
             f"{api_base}/repos/{target}/actions/permissions/workflow"
             if scope == "repo"
             else f"{api_base}/orgs/{target}/actions/permissions/workflow"
         )
-        payload = {"default_workflow_permissions": perm}
         if dry_run:
-            return "🔍 Dry Run", f"Would `PUT {url}` with `default_workflow_permissions={perm}`."
-        resp = requests.put(url, headers=_gh_headers(token), json=payload, timeout=REQUEST_TIMEOUT)
+            after = f"{proposed} *(no change)*" if current == proposed else proposed
+            return "🔍 Dry Run", current, after, ""
+        resp = requests.put(
+            url,
+            headers=_gh_headers(token),
+            json={"default_workflow_permissions": perm},
+            timeout=REQUEST_TIMEOUT,
+        )
         if resp.ok:
-            return "✅ Applied", f"Set default `GITHUB_TOKEN` workflow permissions on `{target}` to `{perm}`."
-        return "❌ Failed", f"GitHub API returned HTTP {resp.status_code}: {resp.text[:250]}"
+            return "✅ Applied", current, proposed, ""
+        return "❌ Failed", current, "—", f"GitHub API HTTP {resp.status_code}: {resp.text[:250]}"
 
     if action == "push_protection":
         if scope != "repo":
-            return "❌ Invalid", "`push_protection` is only supported on a repository."
+            return "❌ Invalid", "—", "—", "`push_protection` is only supported on a repository."
         enabled = bool(item.get("enabled", True))
         status_val = "enabled" if enabled else "disabled"
+        current = fetch_current_state(api_base, token, action, scope, target)
+        proposed = f"`{status_val}`"
         url = f"{api_base}/repos/{target}"
         payload = {"security_and_analysis": {"secret_scanning_push_protection": {"status": status_val}}}
         if dry_run:
-            return "🔍 Dry Run", f"Would `PATCH {url}` setting `secret_scanning_push_protection={status_val}`."
+            after = f"{proposed} *(no change)*" if current == proposed else proposed
+            return "🔍 Dry Run", current, after, ""
         resp = requests.patch(url, headers=_gh_headers(token), json=payload, timeout=REQUEST_TIMEOUT)
         if resp.ok:
-            return "✅ Applied", f"Set Secret Scanning Push Protection on `{target}` to `{status_val}`."
-        return "❌ Failed", f"GitHub API returned HTTP {resp.status_code}: {resp.text[:250]}"
+            return "✅ Applied", current, proposed, ""
+        return "❌ Failed", current, "—", f"GitHub API HTTP {resp.status_code}: {resp.text[:250]}"
 
     if action == "archive":
         if scope != "repo":
-            return "❌ Invalid", "`archive` is only supported on a repository."
+            return "❌ Invalid", "—", "—", "`archive` is only supported on a repository."
+        current = fetch_current_state(api_base, token, action, scope, target)
         if not confirmed:
-            return "⛔ Blocked", f"Archiving `{target}` requires explicit `confirm` (or `--confirm`) in the `/admin` request."
+            return (
+                "⛔ Blocked",
+                current,
+                "—",
+                f"Archiving `{target}` requires explicit `confirm` (or `--confirm`) in the `/admin` request.",
+            )
         url = f"{api_base}/repos/{target}"
         if dry_run:
-            return "🔍 Dry Run", f"Would `PATCH {url}` with `archived=true`."
+            return "🔍 Dry Run", current, "`archived`", ""
         resp = requests.patch(url, headers=_gh_headers(token), json={"archived": True}, timeout=REQUEST_TIMEOUT)
         if resp.ok:
-            return "✅ Applied", f"Archived repository `{target}`."
-        return "❌ Failed", f"GitHub API returned HTTP {resp.status_code}: {resp.text[:250]}"
+            return "✅ Applied", current, "`archived`", ""
+        return "❌ Failed", current, "—", f"GitHub API HTTP {resp.status_code}: {resp.text[:250]}"
 
-    return "❌ Invalid", f"Unsupported `/admin` action `{action}`."
+    return "❌ Invalid", "—", "—", f"Unsupported `/admin` action `{action}`."
 
 
 def render_admin_summary(
@@ -303,6 +389,7 @@ def render_admin_summary(
 ) -> str:
     """Render a clean Markdown report for `/admin` execution."""
     mode_label = "DRY RUN" if dry_run else "LIVE"
+    after_col = "Proposed" if dry_run else "After"
     lines = [
         f"## Repo360 `/admin` Report ({mode_label})",
         "",
@@ -322,9 +409,17 @@ def render_admin_summary(
             ]
         )
     else:
-        lines.extend(["| Action | Target | Status | Details |", "|---|---|---|---|"])
+        lines.extend([f"| Action | Target | Current | {after_col} | Status |", "|---|---|---|---|---|"])
+        notes: List[str] = []
         for r in results:
-            lines.append(f"| `{r['action']}` | `{r['target']}` | {r['status']} | {r['detail']} |")
+            current = r.get("current", "—")
+            after = r.get("after", "—")
+            lines.append(f"| `{r['action']}` | `{r['target']}` | {current} | {after} | {r['status']} |")
+            note = (r.get("note") or "").strip()
+            if note:
+                notes.append(f"- **`{r['action']}` on `{r['target']}`:** {note}")
+        if notes:
+            lines.extend(["", "<details><summary>Details & Notes</summary>", "", *notes, "", "</details>"])
 
     if run_url:
         lines.extend(["", f"[Workflow Run]({run_url})"])
@@ -392,8 +487,10 @@ async def _async_main() -> int:
                     {
                         "action": action or "unknown",
                         "target": target or "(unspecified)",
+                        "current": "—",
+                        "after": "—",
                         "status": "❌ Not Found",
-                        "detail": f"Target `{target}` is not accessible to the Repo360 GitHub App.",
+                        "note": f"Target `{target}` is not accessible to the Repo360 GitHub App.",
                     }
                 )
                 continue
@@ -405,8 +502,10 @@ async def _async_main() -> int:
                     {
                         "action": action or "unknown",
                         "target": target,
+                        "current": "—",
+                        "after": "—",
                         "status": "⛔ Denied",
-                        "detail": auth_detail,
+                        "note": auth_detail,
                     }
                 )
                 continue
@@ -418,19 +517,30 @@ async def _async_main() -> int:
                         {
                             "action": "remediate",
                             "target": target,
+                            "current": "—",
+                            "after": "—",
                             "status": "❌ Invalid",
-                            "detail": "`remediate` requires a repository target and at least one valid governance check.",
+                            "note": "`remediate` requires a repository target and at least one valid governance check.",
                         }
                     )
                     continue
                 item_instruction = str(item.get("instruction") or comment_rest).strip()
+                current_state = fetch_current_state(
+                    api_base, token, "remediate", scope, target, checks=checks, repos_meta=repos_meta
+                )
                 if dry_run:
+                    proposed_files = [
+                        f"`{CHECK_FILE_MAP[c][0]}` (PR)" if c in CHECK_FILE_MAP else f"`{c}` (PR)"
+                        for c in checks
+                    ]
                     results.append(
                         {
                             "action": f"remediate ({', '.join(checks)})",
                             "target": target,
+                            "current": current_state,
+                            "after": ", ".join(proposed_files),
                             "status": "🔍 Dry Run",
-                            "detail": f"Would open PR(s) for `{', '.join(checks)}` (`{item_instruction[:120]}`).",
+                            "note": "",
                         }
                     )
                     continue
@@ -447,19 +557,30 @@ async def _async_main() -> int:
                     client=client,
                 )
                 for row in rem_rows:
-                    detail = f"`{row['file']}` — {row['pr']}" if row["pr"] != "—" else f"`{row['file']}`"
+                    after_val = f"[PR]({row['pr']}) (`{row['file']}`)" if row["pr"] != "—" else f"`{row['file']}`"
                     results.append(
                         {
                             "action": f"remediate ({row['check']})",
                             "target": row["repo"],
+                            "current": current_state,
+                            "after": after_val,
                             "status": row["status"],
-                            "detail": detail,
+                            "note": "",
                         }
                     )
                 continue
 
-            status, detail = execute_admin_action(api_base, token, item, dry_run=dry_run, confirmed=confirmed)
-            results.append({"action": action, "target": target, "status": status, "detail": detail})
+            status, current, after, note = execute_admin_action(api_base, token, item, dry_run=dry_run, confirmed=confirmed)
+            results.append(
+                {
+                    "action": action,
+                    "target": target,
+                    "current": current,
+                    "after": after,
+                    "status": status,
+                    "note": note,
+                }
+            )
     finally:
         await client.stop()
 
