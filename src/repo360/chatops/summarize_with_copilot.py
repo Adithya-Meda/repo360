@@ -312,6 +312,29 @@ def generate_external_ai_summary(
     return raw, format_ai_engine_label(engine.provider, engine.model_name)
 
 
+def build_deterministic_summary_json(digest: str) -> str:
+    """Build a compact grounded JSON summary from the workbook digest when external AI is rate-limited."""
+    metrics: List[Dict[str, str]] = []
+    for line in digest.splitlines():
+        if " | " in line and not line.startswith("#") and len(metrics) < 8:
+            parts = [p.strip() for p in line.split(" | ", 1)]
+            if parts[0] and parts[1] and len(parts[0]) <= 60:
+                metrics.append({"metric": parts[0], "value": parts[1][:80]})
+    return json.dumps(
+        {
+            "scope_organization": "",
+            "scope_repositories": "",
+            "scope_window": "",
+            "scope_generated": "",
+            "key_metrics": metrics or [{"metric": "Digest Status", "value": "Generated (.xlsx attached)"}],
+            "top_risks": [],
+            "recommended_actions": [
+                "Download the attached .xlsx workbook for complete repository-level findings and remediation details."
+            ],
+        }
+    )
+
+
 def main() -> int:
     """Generate summary.md from Repo360 output using GitHub Copilot or an external AI provider."""
     command = os.environ.get("REPO360_COMMAND", "audit")
@@ -331,13 +354,19 @@ def main() -> int:
         ai_api_key = os.environ.get("AI_API_KEY", "").strip()
         ai_model = os.environ.get("AI_MODEL", "").strip()
         ai_provider = os.environ.get("AI_PROVIDER", "auto").strip()
-        ai_raw, ai_engine = generate_external_ai_summary(
-            command=command,
-            digest=digest,
-            api_key=ai_api_key,
-            model=ai_model,
-            provider=ai_provider,
-        )
+        try:
+            ai_raw, ai_engine = generate_external_ai_summary(
+                command=command,
+                digest=digest,
+                api_key=ai_api_key,
+                model=ai_model,
+                provider=ai_provider,
+            )
+        except Exception as exc:  # noqa: BLE001
+            print(f"::warning::External AI summary unavailable ({exc}); using deterministic summary.")
+            ai_raw = build_deterministic_summary_json(digest)
+            base_label = format_ai_engine_label(ai_provider or "auto", ai_model)
+            ai_engine = f"{base_label} *(rate-limited / deterministic fallback)*"
     else:
         ai_raw = asyncio.run(generate_copilot_summary(command, digest, copilot_model))
         if not ai_raw:

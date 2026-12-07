@@ -6,6 +6,7 @@ from pathlib import Path
 from openpyxl import Workbook
 
 from repo360.chatops.summarize_with_copilot import (
+    build_deterministic_summary_json,
     extract_workbook_digest,
     format_ai_engine_label,
     render_structured_markdown,
@@ -93,3 +94,7 @@ def test_format_ai_engine_label_and_workflow_target(tmp_path: Path) -> None:
     )
     assert "**Requested by:** `@alice`  |  **AI Engine:** Google Gemini (`gemini-2.5-flash`)" in md
     assert "**Artifact:** `repo360-audit-reports` *(available under Workflow Artifacts)*" in md
+
+    det_json = build_deterministic_summary_json("### Workbook: a.xlsx\nRepositories Audited | 35\n")
+    det_md = render_structured_markdown("audit", det_json, [], "", "repo360-audit-reports", ai_engine="Deterministic")
+    assert "| Repositories Audited | 35 |" in det_md
