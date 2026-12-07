@@ -50,7 +50,7 @@ Platform governance, compliance, engineering intelligence, FinOps, and Copilot-p
 
 Core audit permissions are **read-only**. Add write permissions only if using `/go`, `/admin`, or organization ruleset auditing.
 
-### Read-Only
+### Read-Only Permissions
 | Permission | Scope | Feature |
 | :--- | :--- | :--- |
 | `actions: read` | Repository | `audit`, `runners`, `finops`, `dora` |
