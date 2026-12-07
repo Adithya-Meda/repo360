@@ -239,7 +239,7 @@ runs:
         ISSUE_NUMBER: ${{ github.event.issue.number }}
         COMMAND: ${{ steps.parse.outputs.command }}
       run: |
-        BODY="$(printf '**Repo360** — Running `/%s`...\n_Results will be posted here once complete._' "$COMMAND")"
+        BODY="$(printf '**Repo360** — Running `/%s`...  \n_Results will be posted here once complete._' "$COMMAND")"
         gh issue comment "$ISSUE_NUMBER" --body "$BODY"
 
     - name: "Set up Node.js for Copilot CLI"
