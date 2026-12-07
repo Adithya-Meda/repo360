@@ -100,7 +100,7 @@ Core audit permissions are **read-only**. Add write permissions only if using `/
    ```bash
    repo360 audit
    repo360 dora --org OrgAlpha,OrgBeta
-   repo360 audit --require-ai yes # Optional external AI insights (configure AI_API_KEY or repo360 setup)
+   repo360 audit --require-ai yes # Optional external AI insights
    ```
 
 ---
@@ -139,6 +139,9 @@ jobs:
           collect_bypass: "true"
           copilot_summary: "true" # GitHub Copilot Executive Summary (or set require_ai: "yes" + ai_api_key for BYOK)
 ```
+
+> [!TIP]
+> To expose dropdowns in GitHub's **Run workflow** UI (`ai_mode`: `Copilot` / `BYOK` / `None`, `org`, and `features`: `All` / `Audit` / `Activity` / `Runners` / `FinOps` / `DORA` / `Bypass`), copy [.github/workflows/audit.yml](.github/workflows/audit.yml).
 
 <details>
 <summary>Action Inputs Reference (with:)</summary>
