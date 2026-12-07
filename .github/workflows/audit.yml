@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       ai_mode:
-        description: "AI Engine ('external' uses AI_API_KEY secret, 'copilot' uses GitHub Copilot, 'none' disables AI)"
+        description: "AI engine"
         type: choice
         options:
           - external
@@ -12,11 +12,11 @@ on:
           - none
         default: external
       org:
-        description: "Optional comma-separated organizations (blank = all installed orgs)"
+        description: "Organizations (optional)"
         type: string
         default: ""
-      os_target:
-        description: "Runner OS targets"
+      runner_os:
+        description: "Runner OS"
         type: choice
         options:
           - ubuntu-latest
@@ -26,27 +26,27 @@ on:
           - all
         default: ubuntu-latest
       collect_audit:
-        description: "Run governance & security audit"
+        description: "Governance & security audit"
         type: boolean
         default: true
       collect_activity:
-        description: "Collect contributor activity metrics"
+        description: "Contributor activity"
         type: boolean
         default: true
       collect_runners:
-        description: "Collect self-hosted runner analytics"
+        description: "Self-hosted runners"
         type: boolean
         default: true
       collect_finops:
-        description: "Collect FinOps & storage metrics"
+        description: "FinOps & storage"
         type: boolean
         default: true
       collect_dora:
-        description: "Collect DORA delivery metrics"
+        description: "DORA metrics"
         type: boolean
         default: true
       collect_bypass:
-        description: "Collect push-protection & ruleset bypasses"
+        description: "Security & ruleset bypasses"
         type: boolean
         default: true
   schedule:
@@ -66,7 +66,7 @@ jobs:
       - id: set_matrix
         shell: bash
         env:
-          OS_TARGET: ${{ inputs.os_target || 'ubuntu-latest' }}
+          OS_TARGET: ${{ inputs.runner_os || 'ubuntu-latest' }}
         run: |
           case "$OS_TARGET" in
             windows-latest)    echo 'os_matrix=["windows-latest"]' >> "$GITHUB_OUTPUT" ;;
