@@ -1,17 +1,26 @@
 # Repo360
 
-Platform governance, compliance, engineering intelligence, and infrastructure metrics for **GitHub Enterprise Cloud** organizations. Evaluates repositories against security baselines, analyzes contributor activity, monitors Actions runner fleets, profiles storage and artifact costs (FinOps), tracks cross-organization DORA delivery metrics, audits security and ruleset bypasses, and generates executive multi-tab Excel workbooks.
+Platform governance, compliance, engineering intelligence, infrastructure metrics, and Copilot-powered ChatOps for **GitHub Enterprise Cloud** and **GitHub** organizations.
+
+Repo360 evaluates repositories against security baselines, analyzes contributor activity, monitors Actions runner fleets, profiles storage and artifact costs (FinOps), tracks cross-organization DORA delivery metrics, audits security and ruleset bypasses, generates multi-tab Excel workbooks, and—via **Repo360 ChatOps**—delivers Copilot executive summaries, autonomous `/go` PR remediation, and caller-gated `/admin` governance actions directly from GitHub Issues.
 
 > [!WARNING]
-> **Advisory Only:** Remediation snippets and policies are advisory. Validate suggested changes in non-production environments before applying.
+> **Advisory & Governance Guardrails:** Audit recommendations and `/go` PRs should be reviewed before merging. `/admin` settings changes enforce a per-target `admin` permission check on the commenter and support `dry run` preview mode.
 
 ---
 
 ## Prerequisites
 
-- **Python 3.10+** and **[pipx](https://pypa.github.io/pipx/)** (for CLI use)
-- **Organization Owner / Admin access** on GitHub Enterprise Cloud (to install the read-only GitHub App)
-- **AI API Key** (Optional: Google Gemini, OpenAI, or Anthropic — used when `--require-ai yes` is enabled; defaults to `--require-ai no` deterministic policy rules)
+Choose the prerequisites matching how you run Repo360:
+
+- **All Modes:**
+  - A **GitHub App** installed on your target organization(s) or repositories (read-only for audits; optional write scopes only if enabling `/go` PRs, `/admin` settings, or org-level rulesets).
+  - **Organization Owner / Repository Admin access** to install the GitHub App and configure repository secrets/variables.
+- **For ChatOps (`issue_comment` + GitHub Copilot):**
+  - **GitHub Copilot** enabled for the repository/organization (`copilot-requests: write` workflow permission — no external AI API key or local Python setup required).
+- **For Local CLI (`repo360 ...`):**
+  - **Python 3.10+** and **[pipx](https://pypa.github.io/pipx/)**.
+  - **Optional External AI API Key:** Google Gemini, OpenAI, or Anthropic key when running CLI/scheduled audits with `--require-ai yes` (defaults to `--require-ai no` deterministic policy rules).
 
 ---
 
@@ -28,7 +37,15 @@ Platform governance, compliance, engineering intelligence, and infrastructure me
 | `dora` | DORA delivery metrics — Deployment Frequency, Lead Time, Change Failure Rate, and MTTR. |
 | `bypass` | Push-protection and ruleset bypass audit ledger — actor, secret type, and timestamp records. |
 
-### Configuration & Lifecycle Commands
+### ChatOps Slash Commands (GitHub Issues + Copilot)
+
+| Slash Command | Mode | Description |
+| :--- | :--- | :--- |
+| `/audit`, `/activity`, `/runners`, `/finops`, `/dora`, `/bypass`, `/all` | Audit + Copilot Summary | Runs the requested scan(s), uploads `.xlsx` artifacts, and posts a grounded Copilot Executive Summary on the Issue. Supports `--org OrgA,OrgB`. |
+| `/go <natural language>` | Autonomous PR Remediation | Resolves target repos and governance/workflow checks (`codeowners`, `dependabot`, `copilot_instructions`, `pull_request_template`, `issue_template`, `devcontainer`, `pre_commit`, `sha_pinning`, `concurrency`, `workflow_retention`) and opens PRs for review (max 3 repos/run). |
+| `/admin <natural language>` | Caller-Gated Admin Actions | Verifies the commenter has `admin` permission on each exact target repo/org, then applies direct GitHub settings (`retention`, `token_permissions`, `push_protection`, `archive` with `confirm`) and/or `remediate` PRs with a Current vs. Proposed/After table. Supports `dry run`. |
+
+### CLI Configuration & Lifecycle Commands
 
 | Command | Description |
 | :--- | :--- |
@@ -42,7 +59,9 @@ Platform governance, compliance, engineering intelligence, and infrastructure me
 
 ## Required GitHub App Permissions
 
-All core permissions are read-only by default. Note that for organization-level rulesets, GitHub's REST API (`GET /orgs/{org}/rulesets`) strictly requires `administration: write` at the organization scope. This permission must be manually provided to the GitHub App if auditing organization-level rulesets is required; otherwise, org ruleset checks are skipped while individual repository branch protections are evaluated per repo.
+Core audit permissions are **read-only**. Write permissions are only needed if you opt into organization-level ruleset auditing, `/go` PR creation, or `/admin` settings mutations.
+
+### Core Read-Only Permissions (Audits & CLI)
 
 | Permission | Scope | Feature |
 | :--- | :--- | :--- |
@@ -56,16 +75,32 @@ All core permissions are read-only by default. Note that for organization-level 
 | `pull_requests: read` | Repository | `activity`, `dora` |
 | `secret_scanning_alerts: read` | Repository | `bypass` |
 | `administration: read` | Organization | `audit` |
-| `administration: write` | Organization | `audit` (required for Organization Rulesets; manually provide this permission if org-level rulesets are required) |
-| `members: read` | Organization | `audit`, `activity` |
+| `members: read` | Organization | `audit`, `activity`, `/admin` org check |
 | `plan: read` | Organization | `finops` (Enhanced Billing Platform usage & compute metrics) |
 | `self_hosted_runners: read` | Organization | `audit`, `runners` |
-| `contents: write`, `pull_requests: write`, `workflows: write` *(optional)* | Repository | ChatOps `/go` & `/admin` PR remediation (`workflows: write` only for workflow hardening PRs) |
-| `administration: write` *(optional)* | Repository / Organization | ChatOps `/admin` direct settings updates (`retention`, `token_permissions`, `push_protection`, `archive`) |
+
+### Optional Write Permissions
+
+| Permission | Scope | Required For |
+| :--- | :--- | :--- |
+| `administration: write` | Organization | Auditing organization-level rulesets (`GET /orgs/{org}/rulesets`) and `/admin` org-level settings (`retention`, `token_permissions`) |
+| `contents: write`, `pull_requests: write` | Repository | ChatOps `/go` and `/admin` governance PR remediation |
+| `workflows: write` | Repository | ChatOps `/go` and `/admin` workflow hardening PRs (`sha_pinning`, `concurrency`, `workflow_retention`) |
+| `administration: write` | Repository | ChatOps `/admin` repo settings (`retention`, `token_permissions`, `push_protection`, `archive`) |
 
 ---
 
 ## How to Use
+
+| Method | Best For | Trigger / Runtime |
+| :--- | :--- | :--- |
+| **[Method 1: Local CLI](#method-1-local-cli)** | Ad-hoc local scans & offline Excel workbooks | `repo360 <command>` |
+| **[Method 2: GitHub Actions (Scheduled / Manual)](#method-2-github-actions-scheduled--manual-cicd)** | Recurring org-wide Excel reports & CI/CD artifacts | `schedule` / `workflow_dispatch` (`execution_mode: "auto"`) |
+| **[Method 3: Repo360 ChatOps (GitHub Copilot)](#method-3-repo360-chatops-github-copilot--issue-slash-commands)** | Interactive Issue slash commands, Copilot summaries, `/go` PRs, and `/admin` changes | `issue_comment` (`execution_mode: "auto"`) |
+
+Repo360's root `action.yml` uses smart routing (`execution_mode: "auto"` by default): `issue_comment` triggers automatically run **ChatOps mode** with GitHub Copilot, while `schedule` and `workflow_dispatch` triggers run **classic audit mode** without installing Node.js or Copilot CLI.
+
+---
 
 ### Method 1: Local CLI
 
@@ -116,7 +151,7 @@ repo360 health
 repo360 upgrade
 
 # Install or switch to a specific release tag (upgrades or downgrades)
-repo360 upgrade --tag v1.2.0
+repo360 upgrade --tag v1.4.0
 ```
 Release upgrades install the exact commit the release tag resolves to, so a re-pointed tag cannot change the code you install. Stored credentials and GitHub App private keys in `~/.repo360/` are automatically preserved across upgrades.
 
@@ -137,10 +172,7 @@ Removes the installed `repo360` package, isolated virtual environment, and `~/.r
 
 A `.env` file in the current working directory is also loaded; real environment variables always take precedence.
 
----
-
-### Multi-Organization Support
-
+#### Multi-Organization Support
 Install the registered GitHub App across multiple organizations in your enterprise using the same App ID and private key:
 - **Automatic Multi-Org Discovery:** Running `repo360 <Command>` automatically discovers every organization where the app is installed, provisions scoped tokens per organization, and aggregates findings into a single executive workbook.
 - **Targeted Organization Filtering:** Restrict scans to specific organizations on demand using `--org`:
@@ -150,15 +182,15 @@ Install the registered GitHub App across multiple organizations in your enterpri
 
 ---
 
-### Method 2: GitHub Actions (CI/CD)
+### Method 2: GitHub Actions (Scheduled / Manual CI/CD)
 
-Repo360 is packaged as a composite action that sets up the environment, executes requested scans, and uploads reports as workflow artifacts.
+Use this method for automated scheduled or manually dispatched scans that publish `.xlsx` report artifacts.
 
 #### 1. Configure Secrets & Variables
 In repository **Settings** &rarr; **Secrets and variables** &rarr; **Actions**:
 - `REPO360_APP_ID`: Numeric GitHub App ID (Variable or Secret)
 - `REPO360_APP_PRIVATE_KEY`: RSA private key `.pem` string (Secret)
-- `AI_API_KEY`: API key for Google Gemini, OpenAI, or Anthropic (Secret, optional — used when `--require-ai yes` is enabled)
+- `AI_API_KEY`: API key for Google Gemini, OpenAI, or Anthropic (Secret, optional — used only when `require_ai: "yes"`)
 
 #### 2. Workflow Example (`.github/workflows/audit.yml`)
 
@@ -178,7 +210,7 @@ jobs:
 
     steps:
       - name: "Run Repo360 Action"
-        uses: Adithya-Meda/repo360@main # Pin to a release tag or commit SHA in production (e.g. @v1.2.0)
+        uses: Adithya-Meda/repo360@main # Pin to a release tag or commit SHA in production
         with:
           app_id: ${{ vars.REPO360_APP_ID }}
           private_key: ${{ secrets.REPO360_APP_PRIVATE_KEY }}
@@ -194,7 +226,7 @@ jobs:
 
 #### 3. Action Inputs Reference (`with:`)
 
-##### Command & Feature Flags
+##### Command & Feature Flags (Audit Mode)
 
 | Input Key | Description | Supported Values | Default |
 | :--- | :--- | :--- | :--- |
@@ -218,9 +250,9 @@ jobs:
 | `lookback_days` | Telemetry lookback window days | Integer (`"1"`-`"400"`) | `"90"` |
 | `include_archived` | Scan archived repository targets | `"true"`, `"false"` | `"false"` |
 | `workers` | Worker thread concurrency limit | Integer (`"0"`-`"32"`) | `"0"` *(Auto)* |
-| `require_ai` | Enable AI advisory insights | `"yes"`, `"no"` | `"no"` |
-| `ai_api_key` | Unified AI API key | String | `""` |
-| `ai_model` | Target AI model identifier | String | `""` *(User selected)* |
+| `require_ai` | Enable external AI advisory insights (Audit mode) | `"yes"`, `"no"` | `"no"` |
+| `ai_api_key` | Unified AI API key (Audit mode) | String | `""` |
+| `ai_model` | Target AI model identifier (Audit mode) | String | `""` *(User selected)* |
 | `output_dir` | Report output directory path | String | `"./repo360-output"` |
 | `upload_artifact` | Upload workflow report artifact | `"true"`, `"false"` | `"true"` |
 | `artifact_name` | Workflow artifact bundle name | String | `"repo360-audit-reports"` |
@@ -230,7 +262,7 @@ jobs:
 
 ### Method 3: Repo360 ChatOps (GitHub Copilot + Issue Slash Commands)
 
-Repo360's unified `action.yml` automatically routes `issue_comment` triggers (`execution_mode: "auto"`) into **ChatOps mode** powered by the GitHub Copilot SDK (`copilot-requests: write`) — no separate AI API key required.
+Use this method to run audits, generate Copilot executive summaries, open remediation PRs (`/go`), and apply caller-gated admin changes (`/admin`) directly from GitHub Issues — using GitHub Copilot (`copilot-requests: write`) with no external AI API key required.
 
 #### 1. Configure Secrets & Variables
 In your hub repository **Settings** &rarr; **Secrets and variables** &rarr; **Actions**:
@@ -267,17 +299,9 @@ jobs:
           copilot_model: ${{ vars.COPILOT_MODEL }}
 ```
 
-#### 3. Supported Slash Commands
+#### 3. Authorization & Example Issue Comments
+Only `OWNER`, `MEMBER`, and `COLLABORATOR` comments on Issues (not Pull Requests) trigger ChatOps. Every `/admin` action additionally verifies that the commenting user (`User`) holds `admin` permission on each exact target repository or organization before applying changes.
 
-Only repository `OWNER`, `MEMBER`, and `COLLABORATOR` comments on Issues (not PRs) can trigger ChatOps commands:
-
-| Command | Mode | Description |
-| :--- | :--- | :--- |
-| `/audit`, `/activity`, `/runners`, `/finops`, `/dora`, `/bypass`, `/all` | Audit + Copilot Summary | Runs the requested scan(s), uploads `.xlsx` artifacts, and posts a grounded Copilot Executive Summary on the Issue. Supports `--org OrgA,OrgB`. |
-| `/go <natural language>` | Autonomous PR Remediation | Resolves target repos and governance/workflow checks (`codeowners`, `dependabot`, `copilot_instructions`, `pull_request_template`, `issue_template`, `devcontainer`, `pre_commit`, `sha_pinning`, `concurrency`, `workflow_retention`) and opens PRs for review (max 3 repos/run). |
-| `/admin <natural language>` | Caller-Gated Admin Actions | Verifies the commenter has `admin` permission on each exact target repo/org, then applies direct GitHub settings (`retention`, `token_permissions`, `push_protection`, `archive` with `confirm`) and/or `remediate` PRs with a Current vs. Proposed/After table. Supports `dry run` preview mode. |
-
-#### 4. Example Issue Comments
 ```text
 /all --org MyOrg
 /go add codeowners for my-repo with * @org-admin, /scripts/ @platform-team
