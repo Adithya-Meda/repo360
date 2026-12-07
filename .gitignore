@@ -60,6 +60,8 @@ coverage.xml
 *.py,cover
 .hypothesis/
 .pytest_cache/
+.ruff_cache/
+htmlcov/
 cover/
 
 # IDE & OS files

@@ -1,4 +1,4 @@
-"""Autonomous PR remediation for Repo360 ChatOps triggered by `/proceed`."""
+"""Autonomous PR remediation for Repo360 ChatOps triggered by `/go`."""
 
 from __future__ import annotations
 

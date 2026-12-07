@@ -1,11 +1,11 @@
-"""Unit tests for `/proceed` autonomous remediation helpers."""
+"""Unit tests for `/go` autonomous remediation helpers."""
 
 import asyncio
 import sys
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from scripts.proceed_remediate import (
+from repo360.chatops.go_remediate import (
     ALL_CHECKS,
     CHECK_FILE_MAP,
     FILE_GEN_SCHEMA,
@@ -27,7 +27,7 @@ def test_check_file_map_contains_safe_remediations() -> None:
 
 def test_pin_workflow_shas_rewrites_unpinned_tags() -> None:
     sample = "steps:\n  - uses: actions/checkout@v4\n  - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5\n"
-    with patch("scripts.proceed_remediate._resolve_action_sha", return_value="11d5960a326750d5838078e36cf38b85af677262"):
+    with patch("repo360.chatops.go_remediate._resolve_action_sha", return_value="11d5960a326750d5838078e36cf38b85af677262"):
         updated, changed = pin_workflow_shas(sample, token="dummy")
     assert changed is True
     assert "actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4" in updated

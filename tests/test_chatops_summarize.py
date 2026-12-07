@@ -5,7 +5,7 @@ from pathlib import Path
 
 from openpyxl import Workbook
 
-from scripts.summarize_with_copilot import extract_workbook_digest, render_structured_markdown
+from repo360.chatops.summarize_with_copilot import extract_workbook_digest, render_structured_markdown
 
 
 def test_extract_workbook_digest_omits_empty_cells(tmp_path: Path) -> None:

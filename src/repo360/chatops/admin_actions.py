@@ -11,26 +11,15 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import requests
 
-try:
-    from scripts.proceed_remediate import (
-        ALL_CHECKS,
-        _copilot_json,
-        _gh_headers,
-        discover_accessible_repos,
-        execute_remediation_plan_async,
-        fetch_issue_context,
-    )
-except ImportError:  # pragma: no cover - direct script execution in GitHub Actions
-    from proceed_remediate import (
-        ALL_CHECKS,
-        _copilot_json,
-        _gh_headers,
-        discover_accessible_repos,
-        execute_remediation_plan_async,
-        fetch_issue_context,
-    )
-
 from repo360.auth.github_app_auth import GitHubAppAuth
+from repo360.chatops.go_remediate import (
+    ALL_CHECKS,
+    _copilot_json,
+    _gh_headers,
+    discover_accessible_repos,
+    execute_remediation_plan_async,
+    fetch_issue_context,
+)
 
 MAX_TARGETS_PER_RUN = 3
 REQUEST_TIMEOUT = 30

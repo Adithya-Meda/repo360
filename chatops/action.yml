@@ -56,9 +56,10 @@ runs:
         contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
       shell: bash
       env:
+        PYTHONPATH: "${{ github.action_path }}/../src"
         COMMENT_BODY: ${{ github.event.comment.body }}
         DEFAULT_ORG: ${{ inputs.org }}
-      run: python "${{ github.action_path }}/../scripts/parse_command.py"
+      run: python -m repo360.chatops.parse_command
 
     - name: "Acknowledge Command on Issue"
       if: steps.parse.outputs.triggered == 'true'
@@ -135,7 +136,7 @@ runs:
         RUN_URL: "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
         COPILOT_MODEL: ${{ inputs.copilot_model }}
         SUMMARY_PATH: "${{ runner.temp }}/repo360-summary.md"
-      run: python "${{ github.action_path }}/../scripts/summarize_with_copilot.py"
+      run: python -m repo360.chatops.summarize_with_copilot
 
     - name: "Run Autonomous /go Remediation"
       if: steps.parse.outputs.triggered == 'true' && steps.parse.outputs.mode == 'go'
@@ -152,7 +153,7 @@ runs:
         COMMENT_REST: ${{ steps.parse.outputs.comment_rest }}
         COPILOT_MODEL: ${{ inputs.copilot_model }}
         SUMMARY_PATH: "${{ runner.temp }}/repo360-summary.md"
-      run: python "${{ github.action_path }}/../scripts/proceed_remediate.py"
+      run: python -m repo360.chatops.go_remediate
 
     - name: "Run Caller-Gated /admin Action"
       if: steps.parse.outputs.triggered == 'true' && steps.parse.outputs.mode == 'admin'
@@ -171,7 +172,7 @@ runs:
         COMMENT_REST: ${{ steps.parse.outputs.comment_rest }}
         COPILOT_MODEL: ${{ inputs.copilot_model }}
         SUMMARY_PATH: "${{ runner.temp }}/repo360-summary.md"
-      run: python "${{ github.action_path }}/../scripts/admin_actions.py"
+      run: python -m repo360.chatops.admin_actions
 
     - name: "Post Result to Issue"
       if: steps.parse.outputs.triggered == 'true'

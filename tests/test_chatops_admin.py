@@ -4,7 +4,7 @@ import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
-from scripts.admin_actions import (
+from repo360.chatops.admin_actions import (
     _CONFIRM_RE,
     _DRY_RUN_RE,
     ADMIN_PLAN_SCHEMA,
@@ -32,11 +32,11 @@ def test_verify_caller_admin_blocks_bots() -> None:
 
 
 def test_verify_caller_admin_repo_allows_admin_and_denies_write() -> None:
-    with patch("scripts.admin_actions.requests.get", return_value=_mock_resp(True, 200, {"permission": "admin"})):
+    with patch("repo360.chatops.admin_actions.requests.get", return_value=_mock_resp(True, 200, {"permission": "admin"})):
         allowed, _ = verify_caller_admin("https://api.github.com", "alice", "User", "repo", "o/r", "tok")
     assert allowed is True
 
-    with patch("scripts.admin_actions.requests.get", return_value=_mock_resp(True, 200, {"permission": "write"})):
+    with patch("repo360.chatops.admin_actions.requests.get", return_value=_mock_resp(True, 200, {"permission": "write"})):
         allowed, msg = verify_caller_admin("https://api.github.com", "bob", "User", "repo", "o/r", "tok")
     assert allowed is False
     assert "admin" in msg
@@ -44,14 +44,14 @@ def test_verify_caller_admin_repo_allows_admin_and_denies_write() -> None:
 
 def test_verify_caller_admin_org_requires_active_admin() -> None:
     with patch(
-        "scripts.admin_actions.requests.get",
+        "repo360.chatops.admin_actions.requests.get",
         return_value=_mock_resp(True, 200, {"state": "active", "role": "admin"}),
     ):
         allowed, _ = verify_caller_admin("https://api.github.com", "alice", "User", "org", "my-org", "tok")
     assert allowed is True
 
     with patch(
-        "scripts.admin_actions.requests.get",
+        "repo360.chatops.admin_actions.requests.get",
         return_value=_mock_resp(True, 200, {"state": "active", "role": "member"}),
     ):
         allowed, _ = verify_caller_admin("https://api.github.com", "bob", "User", "org", "my-org", "tok")
@@ -67,7 +67,7 @@ def test_parse_deterministic_admin_plan() -> None:
 
 
 def test_execute_admin_action_dry_run_and_confirm_gate() -> None:
-    with patch("scripts.admin_actions.requests.put") as mock_put:
+    with patch("repo360.chatops.admin_actions.requests.put") as mock_put:
         status, detail = execute_admin_action(
             "https://api.github.com",
             "tok",
@@ -89,7 +89,7 @@ def test_execute_admin_action_dry_run_and_confirm_gate() -> None:
     )
     assert status == "⛔ Blocked"
 
-    with patch("scripts.admin_actions.requests.patch", return_value=_mock_resp(True, 200, {})) as mock_patch:
+    with patch("repo360.chatops.admin_actions.requests.patch", return_value=_mock_resp(True, 200, {})) as mock_patch:
         status, _ = execute_admin_action(
             "https://api.github.com",
             "tok",
@@ -138,7 +138,7 @@ def test_free_flow_multi_action_and_natural_flags() -> None:
             },
         ]
     }
-    with patch("scripts.admin_actions._copilot_json", new=AsyncMock(return_value=mocked_plan)):
+    with patch("repo360.chatops.admin_actions._copilot_json", new=AsyncMock(return_value=mocked_plan)):
         plan = asyncio.run(
             resolve_admin_plan_async(
                 comment_rest="create codeowners on repo-a with @alice, update retention from 120 to 90 days on repo-b",

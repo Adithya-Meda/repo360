@@ -1,6 +1,6 @@
 """Unit tests for Repo360 ChatOps slash-command parsing."""
 
-from scripts.parse_command import parse_comment
+from repo360.chatops.parse_command import parse_comment
 
 
 def test_parse_finops_command() -> None:
