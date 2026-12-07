@@ -20,7 +20,7 @@ jobs:
           persist-credentials: false
 
       - name: "Execute Repo360 ChatOps"
-        uses: ./chatops
+        uses: ./
         with:
           app_id: ${{ vars.REPO360_APP_ID }}
           private_key: ${{ secrets.REPO360_APP_PRIVATE_KEY }}
