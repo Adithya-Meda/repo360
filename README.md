@@ -100,7 +100,7 @@ Core audit permissions are **read-only**. Add write permissions only if using `/
    ```bash
    repo360 audit
    repo360 dora --org OrgAlpha,OrgBeta
-   repo360 audit --require-ai yes --ai-key <YOUR_AI_API_KEY> # Optional external AI insights (Gemini/OpenAI/Anthropic)
+   repo360 audit --require-ai yes # Optional external AI insights (configure AI_API_KEY or repo360 setup)
    ```
 
 ---
