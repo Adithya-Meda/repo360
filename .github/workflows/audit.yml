@@ -3,6 +3,18 @@ name: "Repo360 Platform Audit"
 on:
   workflow_dispatch:
     inputs:
+      ai_mode:
+        description: "AI Engine ('external' uses AI_API_KEY secret, 'copilot' uses GitHub Copilot, 'none' disables AI)"
+        type: choice
+        options:
+          - external
+          - copilot
+          - none
+        default: external
+      org:
+        description: "Optional comma-separated organizations (blank = all installed orgs)"
+        type: string
+        default: ""
       os_target:
         description: "Runner OS targets"
         type: choice
@@ -13,11 +25,36 @@ on:
           - windows-and-macos
           - all
         default: ubuntu-latest
+      collect_audit:
+        description: "Run governance & security audit"
+        type: boolean
+        default: true
+      collect_activity:
+        description: "Collect contributor activity metrics"
+        type: boolean
+        default: true
+      collect_runners:
+        description: "Collect self-hosted runner analytics"
+        type: boolean
+        default: true
+      collect_finops:
+        description: "Collect FinOps & storage metrics"
+        type: boolean
+        default: true
+      collect_dora:
+        description: "Collect DORA delivery metrics"
+        type: boolean
+        default: true
+      collect_bypass:
+        description: "Collect push-protection & ruleset bypasses"
+        type: boolean
+        default: true
   schedule:
     - cron: "0 6 * * 1" # Weekly: Mondays at 06:00 UTC
 
 permissions:
   contents: read
+  copilot-requests: write
 
 jobs:
   prepare:
@@ -59,13 +96,16 @@ jobs:
         with:
           app_id: ${{ vars.REPO360_APP_ID }}
           private_key: ${{ secrets.REPO360_APP_PRIVATE_KEY }}
+          org: ${{ inputs.org || vars.REPO360_ORG }}
           artifact_name: repo360-audit-reports-${{ matrix.os }}
-          collect_audit: "true"
-          collect_activity: "true"
-          collect_runners: "true"
-          collect_finops: "true"
-          collect_dora: "true"
-          collect_bypass: "true"
-          require_ai: "yes"
-          ai_api_key: ${{ secrets.AI_API_KEY }}
-          ai_model: ${{ vars.AI_MODEL }}
+          collect_audit: ${{ github.event_name == 'schedule' && 'true' || format('{0}', inputs.collect_audit) }}
+          collect_activity: ${{ github.event_name == 'schedule' && 'true' || format('{0}', inputs.collect_activity) }}
+          collect_runners: ${{ github.event_name == 'schedule' && 'true' || format('{0}', inputs.collect_runners) }}
+          collect_finops: ${{ github.event_name == 'schedule' && 'true' || format('{0}', inputs.collect_finops) }}
+          collect_dora: ${{ github.event_name == 'schedule' && 'true' || format('{0}', inputs.collect_dora) }}
+          collect_bypass: ${{ github.event_name == 'schedule' && 'true' || format('{0}', inputs.collect_bypass) }}
+          require_ai: ${{ (inputs.ai_mode || 'external') == 'external' && 'yes' || 'no' }}
+          ai_api_key: ${{ (inputs.ai_mode || 'external') == 'external' && secrets.AI_API_KEY || '' }}
+          ai_model: ${{ (inputs.ai_mode || 'external') == 'external' && vars.AI_MODEL || '' }}
+          copilot_summary: ${{ inputs.ai_mode == 'copilot' && 'true' || 'false' }}
+          copilot_model: ${{ inputs.ai_mode == 'copilot' && vars.COPILOT_MODEL || '' }}
