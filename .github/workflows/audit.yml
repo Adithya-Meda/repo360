@@ -7,10 +7,10 @@ on:
         description: "AI Engine"
         type: choice
         options:
-          - external
           - copilot
+          - external
           - none
-        default: external
+        default: copilot
       org:
         description: "Organizations (optional)"
         type: string
@@ -58,8 +58,8 @@ jobs:
           collect_finops: ${{ (github.event_name == 'schedule' || inputs.features == 'all' || inputs.features == 'finops') && 'true' || 'false' }}
           collect_dora: ${{ (github.event_name == 'schedule' || inputs.features == 'all' || inputs.features == 'dora') && 'true' || 'false' }}
           collect_bypass: ${{ (github.event_name == 'schedule' || inputs.features == 'all' || inputs.features == 'bypass') && 'true' || 'false' }}
-          require_ai: ${{ (inputs.ai_mode || 'external') == 'external' && 'yes' || 'no' }}
-          ai_api_key: ${{ (inputs.ai_mode || 'external') == 'external' && secrets.AI_API_KEY || '' }}
-          ai_model: ${{ (inputs.ai_mode || 'external') == 'external' && vars.AI_MODEL || '' }}
-          copilot_summary: ${{ inputs.ai_mode == 'copilot' && 'true' || 'false' }}
-          copilot_model: ${{ inputs.ai_mode == 'copilot' && vars.COPILOT_MODEL || '' }}
+          require_ai: ${{ inputs.ai_mode == 'external' && 'yes' || 'no' }}
+          ai_api_key: ${{ inputs.ai_mode == 'external' && secrets.AI_API_KEY || '' }}
+          ai_model: ${{ inputs.ai_mode == 'external' && vars.AI_MODEL || '' }}
+          copilot_summary: ${{ (inputs.ai_mode || 'copilot') == 'copilot' && 'true' || 'false' }}
+          copilot_model: ${{ (inputs.ai_mode || 'copilot') == 'copilot' && vars.COPILOT_MODEL || '' }}
