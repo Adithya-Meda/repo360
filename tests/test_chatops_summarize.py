@@ -5,7 +5,11 @@ from pathlib import Path
 
 from openpyxl import Workbook
 
-from repo360.chatops.summarize_with_copilot import extract_workbook_digest, render_structured_markdown
+from repo360.chatops.summarize_with_copilot import (
+    extract_workbook_digest,
+    format_ai_engine_label,
+    render_structured_markdown,
+)
 
 
 def test_extract_workbook_digest_omits_empty_cells(tmp_path: Path) -> None:
@@ -60,3 +64,32 @@ def test_render_structured_markdown_from_json(tmp_path: Path) -> None:
     assert "| 🔴 **Critical** | Secret Scanning Push Protection disabled org-wide | 301 repositories exposed |" in md
     assert "1. Enable Secret Scanning Push Protection at the organization level." in md
     assert "`repo360_audit.xlsx`" in md
+    assert "**AI Engine:** GitHub Copilot" in md
+
+
+def test_format_ai_engine_label_and_workflow_target(tmp_path: Path) -> None:
+    assert format_ai_engine_label("copilot") == "GitHub Copilot"
+    assert format_ai_engine_label("gemini", "gemini-2.5-flash") == "Google Gemini (`gemini-2.5-flash`)"
+    assert format_ai_engine_label("anthropic", "claude-sonnet-4-5") == "Anthropic Claude (`claude-sonnet-4-5`)"
+
+    payload = {
+        "scope_organization": "MyOrg",
+        "scope_repositories": "12",
+        "scope_window": "30 days",
+        "scope_generated": "07-12-2026 12:00 UTC",
+        "key_metrics": [{"metric": "Repositories Audited", "value": "12"}],
+        "top_risks": [],
+        "recommended_actions": ["Enable push protection."],
+    }
+    md = render_structured_markdown(
+        command="audit",
+        raw_ai_output=json.dumps(payload),
+        workbooks=[tmp_path / "repo360_audit.xlsx"],
+        run_url="https://github.com/org/repo/actions/runs/123",
+        artifact_name="repo360-audit-reports",
+        actor="alice",
+        ai_engine=format_ai_engine_label("gemini", "gemini-2.5-flash"),
+        summary_target="workflow",
+    )
+    assert "**Requested by:** `@alice`  |  **AI Engine:** Google Gemini (`gemini-2.5-flash`)" in md
+    assert "**Artifact:** `repo360-audit-reports` *(available under Workflow Artifacts)*" in md

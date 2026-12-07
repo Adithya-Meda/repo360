@@ -16,6 +16,23 @@ MAX_ROWS_SUMMARY_SHEET = 50
 MAX_ROWS_DETAIL_SHEET = 25
 MAX_COLS_PER_ROW = 12
 
+PROVIDER_DISPLAY_NAMES: Dict[str, str] = {
+    "copilot": "GitHub Copilot",
+    "gemini": "Google Gemini",
+    "openai": "OpenAI",
+    "azure": "Azure OpenAI",
+    "anthropic": "Anthropic Claude",
+    "none": "Deterministic (No AI)",
+}
+
+
+def format_ai_engine_label(provider: str, model: str = "") -> str:
+    """Return a clean human-readable AI engine label (with optional model)."""
+    key = (provider or "").strip().lower()
+    display = PROVIDER_DISPLAY_NAMES.get(key, provider.strip().title() if provider.strip() else "AI")
+    clean_model = (model or "").strip()
+    return f"{display} (`{clean_model}`)" if clean_model else display
+
 SUMMARY_RESPONSE_SCHEMA: Dict[str, Any] = {
     "type": "object",
     "additionalProperties": False,
@@ -119,10 +136,26 @@ def render_structured_markdown(
     run_url: str,
     artifact_name: str,
     actor: str = "",
+    ai_engine: str = "GitHub Copilot",
+    summary_target: str = "issue",
 ) -> str:
-    """Render Copilot JSON output into a uniform, structured GitHub Issue comment."""
+    """Render AI JSON output into a uniform, structured Markdown Executive Summary."""
     file_list = "\n".join(f"- `{p.name}`" for p in workbooks) or "- *(No files found)*"
-    actor_line = f"**Requested by:** `@{actor}`\n\n" if actor else ""
+    meta_parts = [
+        part
+        for part in (
+            f"**Requested by:** `@{actor}`" if actor else "",
+            f"**AI Engine:** {ai_engine}" if ai_engine else "",
+        )
+        if part
+    ]
+    meta_line = "  |  ".join(meta_parts)
+    footer_line = (
+        f"**Artifact:** `{artifact_name}` *(available under Workflow Artifacts)*"
+        if summary_target == "workflow"
+        else f"**Download Full `.xlsx` Artifact:** [{artifact_name}]({run_url})"
+    )
+
     cleaned = raw_ai_output.strip()
     if cleaned.startswith("```"):
         cleaned = cleaned.strip("`")
@@ -132,13 +165,14 @@ def render_structured_markdown(
     try:
         payload = json.loads(cleaned)
     except json.JSONDecodeError:
+        meta_block = f"{meta_line}\n\n" if meta_line else ""
         return (
             f"## 📊 Repo360 `/{command}` — Executive Summary\n\n"
-            f"{actor_line}"
+            f"{meta_block}"
             f"{raw_ai_output.strip()}\n\n"
             f"---\n"
             f"### 📎 Generated Workbooks\n{file_list}\n\n"
-            f"**Download Full `.xlsx` Artifact:** [{artifact_name}]({run_url})\n"
+            f"{footer_line}\n"
         )
 
     org_val = _escape_md_cell(payload.get("scope_organization", ""))
@@ -162,8 +196,8 @@ def render_structured_markdown(
         raise RuntimeError(f"Copilot returned empty summary fields: {raw_ai_output[:300]}")
 
     lines: List[str] = [f"## 📊 Repo360 `/{command}` — Executive Summary", ""]
-    if actor:
-        lines.extend([f"**Requested by:** `@{actor}`", ""])
+    if meta_line:
+        lines.extend([meta_line, ""])
     if scope_parts:
         lines.extend(["  |  ".join(scope_parts), ""])
 
@@ -199,10 +233,32 @@ def render_structured_markdown(
             "### 📎 Generated Workbooks",
             file_list,
             "",
-            f"**Download Full `.xlsx` Artifact:** [{artifact_name}]({run_url})",
+            footer_line,
         ]
     )
     return "\n".join(lines).strip() + "\n"
+
+
+def _build_summary_prompt(command: str, digest: str, include_schema: bool = False) -> str:
+    schema_note = (
+        f"\nReturn ONLY raw JSON matching this schema (no markdown fences):\n{json.dumps(SUMMARY_RESPONSE_SCHEMA)}\n"
+        if include_schema
+        else "\nReturn a JSON object matching the required schema.\n"
+    )
+    return (
+        f"You are a senior DevSecOps & Platform Engineering advisor.\n"
+        f"A user ran `/{command}` via Repo360.\n"
+        f"Below is the extracted digest from the generated Excel report(s):\n\n"
+        f"{digest[:14000]}\n"
+        f"{schema_note}"
+        f"STRICT GROUNDING RULES:\n"
+        f"- Populate `scope_organization` (e.g. `MyOrg`), `scope_repositories` (e.g. `42`), `scope_window` (e.g. `30 days` or `""` if none), and `scope_generated` (timestamp without repeating the word `Generated`).\n"
+        f"- Keep each finding, impact, and recommended action concise (1 short sentence).\n"
+        f"- Every number, percentage, repository name, actor name, and sheet name MUST come verbatim from the digest above.\n"
+        f"- Do NOT estimate, calculate unprinted counts, or invent facts not present in the digest.\n"
+        f"- Do NOT use emojis.\n"
+        f"- Do NOT state that AI insights were not enabled."
+    )
 
 
 async def generate_copilot_summary(command: str, digest: str, model: str) -> str:
@@ -221,20 +277,7 @@ async def generate_copilot_summary(command: str, digest: str, model: str) -> str
         if model.strip():
             session_kwargs["model"] = model.strip()
         session = await client.create_session(**session_kwargs)
-        prompt = (
-            f"You are a senior DevSecOps & Platform Engineering advisor.\n"
-            f"A user ran `/{command}` via Repo360 ChatOps on a GitHub Issue.\n"
-            f"Below is the extracted digest from the generated Excel report(s):\n\n"
-            f"{digest[:14000]}\n\n"
-            f"Return a JSON object matching the required schema.\n"
-            f"STRICT GROUNDING RULES:\n"
-            f"- Populate `scope_organization` (e.g. `EMU-Playground`), `scope_repositories` (e.g. `301`), `scope_window` (e.g. `30 days (03-11-2026 to 03-12-2026)` or `""` if none), and `scope_generated` (e.g. `03-12-2026 17:54 UTC`, without repeating the word `Generated`).\n"
-            f"- Keep each finding, impact, and recommended action concise (1 short sentence).\n"
-            f"- Every number, percentage, repository name, actor name, and sheet name MUST come verbatim from the digest above.\n"
-            f"- Do NOT estimate, calculate unprinted counts, or invent facts not present in the digest.\n"
-            f"- Do NOT use emojis.\n"
-            f"- Do NOT state that AI insights were not enabled (you are the active Copilot AI engine)."
-        )
+        prompt = _build_summary_prompt(command, digest, include_schema=False)
         response = await session.send_and_wait(
             prompt,
             response_schema=SUMMARY_RESPONSE_SCHEMA,
@@ -249,22 +292,57 @@ async def generate_copilot_summary(command: str, digest: str, model: str) -> str
         await client.stop()
 
 
+def generate_external_ai_summary(
+    command: str,
+    digest: str,
+    api_key: str,
+    model: str,
+    provider: str,
+) -> tuple[str, str]:
+    """Use Repo360 AIEngine (Gemini/OpenAI/Anthropic) to produce a grounded JSON summary."""
+    from repo360.ai.engine import AIEngine
+
+    engine = AIEngine(api_key=api_key, model_name=model, provider=provider or "auto", enabled=True)
+    if not engine.is_available():
+        raise RuntimeError(engine.init_error or "External AI engine is not configured.")
+    prompt = _build_summary_prompt(command, digest, include_schema=True)
+    raw = (engine._generate_text(prompt) or "").strip()  # noqa: SLF001
+    if not raw:
+        raise RuntimeError(f"External AI ({engine.provider}) returned an empty summary.")
+    return raw, format_ai_engine_label(engine.provider, engine.model_name)
+
+
 def main() -> int:
-    """Generate summary.md from Repo360 output using GitHub Copilot SDK."""
+    """Generate summary.md from Repo360 output using GitHub Copilot or an external AI provider."""
     command = os.environ.get("REPO360_COMMAND", "audit")
     output_dir = Path(os.environ.get("OUTPUT_DIR", "./repo360-output"))
     run_url = os.environ.get("RUN_URL", "")
     artifact_name = os.environ.get("ARTIFACT_NAME", "repo360-chatops-reports")
-    model = os.environ.get("COPILOT_MODEL", "").strip()
+    copilot_model = os.environ.get("COPILOT_MODEL", "").strip()
     actor = os.environ.get("COMMENT_ACTOR", "").strip()
+    ai_mode = os.environ.get("SUMMARY_AI_MODE", "copilot").strip().lower()
+    summary_target = os.environ.get("SUMMARY_TARGET", "issue").strip().lower()
     summary_path = Path(os.environ.get("SUMMARY_PATH", "summary.md"))
 
     digest = extract_workbook_digest(output_dir)
     workbooks = sorted(output_dir.glob("*.xlsx"))
 
-    ai_raw = asyncio.run(generate_copilot_summary(command, digest, model))
-    if not ai_raw:
-        raise RuntimeError("GitHub Copilot returned an empty summary.")
+    if ai_mode == "external":
+        ai_api_key = os.environ.get("AI_API_KEY", "").strip()
+        ai_model = os.environ.get("AI_MODEL", "").strip()
+        ai_provider = os.environ.get("AI_PROVIDER", "auto").strip()
+        ai_raw, ai_engine = generate_external_ai_summary(
+            command=command,
+            digest=digest,
+            api_key=ai_api_key,
+            model=ai_model,
+            provider=ai_provider,
+        )
+    else:
+        ai_raw = asyncio.run(generate_copilot_summary(command, digest, copilot_model))
+        if not ai_raw:
+            raise RuntimeError("GitHub Copilot returned an empty summary.")
+        ai_engine = format_ai_engine_label("copilot", copilot_model)
 
     markdown = render_structured_markdown(
         command=command,
@@ -273,6 +351,8 @@ def main() -> int:
         run_url=run_url,
         artifact_name=artifact_name,
         actor=actor,
+        ai_engine=ai_engine,
+        summary_target=summary_target,
     )
     summary_path.write_text(markdown, encoding="utf-8")
     print(f"Wrote {summary_path} ({len(markdown)} bytes)")

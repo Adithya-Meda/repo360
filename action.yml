@@ -138,9 +138,13 @@ inputs:
     required: false
     default: ${{ github.token }}
   copilot_model:
-    description: "Optional GitHub Copilot model ID for ChatOps mode (uses Copilot default if omitted)"
+    description: "Optional GitHub Copilot model ID (uses Copilot default if omitted)"
     required: false
     default: ""
+  copilot_summary:
+    description: "Generate a GitHub Copilot Executive Summary in the workflow summary for scheduled/manual runs ('true' or 'false', requires copilot-requests: write)"
+    required: false
+    default: "false"
   gemini_api_key:
     description: "Legacy alias for ai_api_key"
     required: false
@@ -506,7 +510,7 @@ runs:
 
         if [ "$FEATURE_COUNT" -eq 0 ]; then
           echo "INFO: No collection features enabled. Set at least one feature flag to 'true' (e.g. collect_audit: 'true')."
-        elif [ -n "$GITHUB_STEP_SUMMARY" ]; then
+        elif [ -n "$GITHUB_STEP_SUMMARY" ] && [ "${{ inputs.copilot_summary }}" != "true" ] && [ "$REQUIRE_AI_VAL" != "yes" ]; then
           {
             echo "## Repo360 Platform Execution Summary"
             echo ""
@@ -529,3 +533,53 @@ runs:
         path: ${{ inputs.output_dir }}
         retention-days: ${{ inputs.artifact_retention_days }}
         if-no-files-found: ignore
+
+    - name: "Set up Node.js for Copilot Summary"
+      if: steps.route.outputs.mode == 'audit' && inputs.copilot_summary == 'true'
+      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      with:
+        node-version: "22"
+
+    - name: "Install Copilot Dependencies (Audit Summary)"
+      if: steps.route.outputs.mode == 'audit' && inputs.copilot_summary == 'true'
+      shell: bash
+      run: |
+        npm install -g @github/copilot
+        python -m pip install "${{ github.action_path }}[chatops]"
+
+    - name: "Write Executive Summary (GitHub Copilot)"
+      if: steps.route.outputs.mode == 'audit' && inputs.copilot_summary == 'true'
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github_token }}
+        REPO360_COMMAND: "audit"
+        OUTPUT_DIR: ${{ inputs.output_dir }}
+        ARTIFACT_NAME: ${{ inputs.artifact_name }}
+        RUN_URL: "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        COMMENT_ACTOR: ${{ github.actor }}
+        COPILOT_MODEL: ${{ inputs.copilot_model }}
+        SUMMARY_AI_MODE: "copilot"
+        SUMMARY_TARGET: "workflow"
+        SUMMARY_PATH: "${{ runner.temp }}/repo360-summary.md"
+      run: |
+        python -m repo360.chatops.summarize_with_copilot
+        cat "$SUMMARY_PATH" >> "$GITHUB_STEP_SUMMARY"
+
+    - name: "Write Executive Summary (External AI)"
+      if: steps.route.outputs.mode == 'audit' && inputs.copilot_summary != 'true' && inputs.require_ai == 'yes'
+      shell: bash
+      env:
+        REPO360_COMMAND: "audit"
+        OUTPUT_DIR: ${{ inputs.output_dir }}
+        ARTIFACT_NAME: ${{ inputs.artifact_name }}
+        RUN_URL: "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        COMMENT_ACTOR: ${{ github.actor }}
+        AI_API_KEY: ${{ inputs.ai_api_key || inputs.gemini_api_key || inputs.openai_api_key || inputs.anthropic_api_key || inputs.llm_api_key }}
+        AI_MODEL: ${{ inputs.ai_model || inputs.llm_model }}
+        AI_PROVIDER: ${{ inputs.llm_provider }}
+        SUMMARY_AI_MODE: "external"
+        SUMMARY_TARGET: "workflow"
+        SUMMARY_PATH: "${{ runner.temp }}/repo360-summary.md"
+      run: |
+        python -m repo360.chatops.summarize_with_copilot
+        cat "$SUMMARY_PATH" >> "$GITHUB_STEP_SUMMARY"
