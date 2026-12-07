@@ -110,7 +110,7 @@ Core audit permissions are **read-only**. Add write permissions only if using `/
 1. In **Settings &rarr; Secrets and variables &rarr; Actions**, add:
    - `REPO360_APP_ID` *(Variable)*
    - `REPO360_APP_PRIVATE_KEY` *(Secret)*
-   - `AI_API_KEY` *(Secret, optional — only when `require_ai: "yes"`)*
+   - `AI_API_KEY` *(Secret, optional — for BYOK external AI)*
 2. Add `.github/workflows/audit.yml`:
 
 ```yaml
@@ -121,6 +121,7 @@ on:
 
 permissions:
   contents: read
+  copilot-requests: write
 
 jobs:
   governance-audit:
@@ -136,8 +137,7 @@ jobs:
           collect_finops: "true"
           collect_dora: "true"
           collect_bypass: "true"
-          require_ai: "no" # Set "yes" + ai_api_key for external AI insights
-          ai_api_key: ${{ secrets.AI_API_KEY }}
+          copilot_summary: "true" # GitHub Copilot Executive Summary (or set require_ai: "yes" + ai_api_key for BYOK)
 ```
 
 <details>
@@ -151,7 +151,8 @@ jobs:
 | `lookback_days` | Lookback window in days (`"1"`-`"400"`) | `"90"` |
 | `include_archived` | Include archived repos (`"true"` / `"false"`) | `"false"` |
 | `workers` | Concurrent worker threads (`"0"`-`"32"`) | `"0"` |
-| `require_ai`, `ai_api_key`, `ai_model` | Optional external AI insights (`"yes"` / `"no"`) | `"no"` |
+| `copilot_summary`, `copilot_model` | Post GitHub Copilot Executive Summary to workflow summary (`"true"` / `"false"`) | `"false"` |
+| `require_ai`, `ai_api_key`, `ai_model` | Optional BYOK external AI insights (`"yes"` / `"no"`) | `"no"` |
 | `output_dir`, `upload_artifact`, `artifact_name`, `artifact_retention_days` | Excel output and artifact upload settings | `./repo360-output` / `"true"` |
 
 </details>
