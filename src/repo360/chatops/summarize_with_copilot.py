@@ -133,12 +133,12 @@ def render_structured_markdown(
         payload = json.loads(cleaned)
     except json.JSONDecodeError:
         return (
-            f"## Repo360 `/{command}` Copilot Executive Summary\n\n"
+            f"## 📊 Repo360 `/{command}` — Executive Summary\n\n"
             f"{actor_line}"
             f"{raw_ai_output.strip()}\n\n"
             f"---\n"
-            f"### Generated Workbooks\n{file_list}\n\n"
-            f"**Download Full `.xlsx` Artifact (`{artifact_name}`):** {run_url}\n"
+            f"### 📎 Generated Workbooks\n{file_list}\n\n"
+            f"**Download Full `.xlsx` Artifact:** [{artifact_name}]({run_url})\n"
         )
 
     org_val = _escape_md_cell(payload.get("scope_organization", ""))
@@ -161,7 +161,7 @@ def render_structured_markdown(
     if not metrics and not risks and not actions:
         raise RuntimeError(f"Copilot returned empty summary fields: {raw_ai_output[:300]}")
 
-    lines: List[str] = [f"## 📊 Repo360 `/{command}` Copilot Executive Summary", ""]
+    lines: List[str] = [f"## 📊 Repo360 `/{command}` — Executive Summary", ""]
     if actor:
         lines.extend([f"**Requested by:** `@{actor}`", ""])
     if scope_parts:
@@ -199,7 +199,7 @@ def render_structured_markdown(
             "### 📎 Generated Workbooks",
             file_list,
             "",
-            f"**Download Full `.xlsx` Artifact (`{artifact_name}`):** {run_url}",
+            f"**Download Full `.xlsx` Artifact:** [{artifact_name}]({run_url})",
         ]
     )
     return "\n".join(lines).strip() + "\n"

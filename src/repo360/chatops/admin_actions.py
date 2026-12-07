@@ -381,6 +381,24 @@ def execute_admin_action(
     return "❌ Invalid", "—", "—", f"Unsupported `/admin` action `{action}`."
 
 
+_ACTION_LABELS: Dict[str, str] = {
+    "retention": "Actions Retention",
+    "token_permissions": "Token Permissions",
+    "push_protection": "Push Protection",
+    "archive": "Archive Repository",
+}
+
+
+def _format_action_label(action: str) -> str:
+    """Convert internal action keys into readable table labels."""
+    if action in _ACTION_LABELS:
+        return _ACTION_LABELS[action]
+    if action.startswith("remediate (") and action.endswith(")"):
+        inner = action[len("remediate (") : -1]
+        return f"PR: {inner}"
+    return action
+
+
 def render_admin_summary(
     actor: str,
     dry_run: bool,
@@ -388,10 +406,10 @@ def render_admin_summary(
     run_url: str,
 ) -> str:
     """Render a clean Markdown report for `/admin` execution."""
-    mode_label = "DRY RUN" if dry_run else "LIVE"
+    mode_suffix = "Dry Run" if dry_run else "Execution Summary"
     after_col = "Proposed" if dry_run else "After"
     lines = [
-        f"## Repo360 `/admin` Report ({mode_label})",
+        f"## 🛡️ Repo360 `/admin` — {mode_suffix}",
         "",
         f"**Requested by:** `@{actor or 'unknown'}`",
         "",
@@ -400,8 +418,8 @@ def render_admin_summary(
         lines.extend(
             [
                 "No `/admin` actions were executed. Write natural language requests such as:",
-                "- `/admin create codeowners on repo360-chatops with @Adithya-Meda`",
-                "- `/admin update retention policy to 90 days on repo360-chatops`",
+                "- `/admin create codeowners on my-repo with @username`",
+                "- `/admin update retention policy to 90 days on my-repo`",
                 "- `/admin set default token permissions to read on my-org`",
                 "- `/admin enable push protection on my-repo`",
                 "- `/admin confirm archive my-old-repo`",
@@ -412,17 +430,18 @@ def render_admin_summary(
         lines.extend([f"| Action | Target | Current | {after_col} | Status |", "|---|---|---|---|---|"])
         notes: List[str] = []
         for r in results:
+            label = _format_action_label(r["action"])
             current = r.get("current", "—")
             after = r.get("after", "—")
-            lines.append(f"| `{r['action']}` | `{r['target']}` | {current} | {after} | {r['status']} |")
+            lines.append(f"| {label} | `{r['target']}` | {current} | {after} | {r['status']} |")
             note = (r.get("note") or "").strip()
             if note:
-                notes.append(f"- **`{r['action']}` on `{r['target']}`:** {note}")
+                notes.append(f"- **{label} on `{r['target']}`:** {note}")
         if notes:
             lines.extend(["", "<details><summary>Details & Notes</summary>", "", *notes, "", "</details>"])
 
     if run_url:
-        lines.extend(["", f"[Workflow Run]({run_url})"])
+        lines.extend(["", f"[View Workflow Run]({run_url})"])
     lines.append("")
     return "\n".join(lines)
 

@@ -53,7 +53,7 @@ def test_render_proceed_summary_formats_table() -> None:
         ],
         run_url="https://github.com/Adithya-Meda/repo360-chatops/actions/runs/999",
     )
-    assert "## 🛠️ Repo360 `/go` Autonomous Remediation Summary" in md
+    assert "## 🛠️ Repo360 `/go` — Remediation Summary" in md
     assert "`Adithya-Meda/repo360-chatops`" in md
     assert "https://github.com/Adithya-Meda/repo360-chatops/pull/2" in md
 

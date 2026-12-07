@@ -115,8 +115,8 @@ def test_execute_admin_action_dry_run_and_confirm_gate() -> None:
 
 def test_render_admin_summary() -> None:
     empty_md = render_admin_summary("alice", True, [], "https://example.com/run/1")
-    assert "DRY RUN" in empty_md
-    assert "/admin create codeowners" in empty_md
+    assert "## 🛡️ Repo360 `/admin` — Dry Run" in empty_md
+    assert "/admin create codeowners on my-repo with @username" in empty_md
 
     populated_md = render_admin_summary(
         "alice",
@@ -127,8 +127,9 @@ def test_render_admin_summary() -> None:
         ],
         "https://example.com/run/1",
     )
+    assert "## 🛡️ Repo360 `/admin` — Execution Summary" in populated_md
     assert "| Action | Target | Current | After | Status |" in populated_md
-    assert "| `retention` | `o/r` | `90 days` | `14 days` | ✅ Applied |" in populated_md
+    assert "| Actions Retention | `o/r` | `90 days` | `14 days` | ✅ Applied |" in populated_md
     assert "<details><summary>Details & Notes</summary>" in populated_md
     assert "Requires confirm." in populated_md
 

@@ -501,7 +501,7 @@ def open_remediation_pr(
 
 def render_proceed_summary(results: List[Dict[str, str]], run_url: str, actor: str = "") -> str:
     """Render a clean Markdown summary of `/go` PR outcomes."""
-    lines = ["## 🛠️ Repo360 `/go` Autonomous Remediation Summary", ""]
+    lines = ["## 🛠️ Repo360 `/go` — Remediation Summary", ""]
     if actor:
         lines.extend([f"**Requested by:** `@{actor}`", ""])
     lines.extend(
@@ -515,8 +515,10 @@ def render_proceed_summary(results: List[Dict[str, str]], run_url: str, actor: s
             f"| `{r['repo']}` | `{r['check']}` | `{r['file']}` | {r['status']} | {r['pr']} |"
         )
     if not results:
-        lines.append("| *(none)* | — | — | No matching repositories/checks resolved | — |")
-    lines.extend(["", f"**Workflow Run:** {run_url}", ""])
+        lines.append("| *(none)* | — | — | No matching repositories or checks resolved | — |")
+    if run_url:
+        lines.extend(["", f"[View Workflow Run]({run_url})"])
+    lines.append("")
     return "\n".join(lines)
 
 
