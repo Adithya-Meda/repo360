@@ -239,7 +239,8 @@ runs:
         ISSUE_NUMBER: ${{ github.event.issue.number }}
         COMMAND: ${{ steps.parse.outputs.command }}
       run: |
-        gh issue comment "$ISSUE_NUMBER" --body "Running Repo360 \`/${COMMAND}\`... Results will be posted here once complete."
+        BODY="$(printf '**Repo360** — Running `/%s`...\n_Results will be posted here once complete._' "$COMMAND")"
+        gh issue comment "$ISSUE_NUMBER" --body "$BODY"
 
     - name: "Set up Node.js for Copilot CLI"
       if: steps.route.outputs.mode == 'chatops' && steps.parse.outputs.triggered == 'true'
