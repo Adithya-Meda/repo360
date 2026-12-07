@@ -240,8 +240,19 @@ def render_structured_markdown(
 
 
 def _build_summary_prompt(command: str, digest: str, include_schema: bool = False) -> str:
+    example_shape = json.dumps(
+        {
+            "scope_organization": "OrgName",
+            "scope_repositories": "42",
+            "scope_window": "90 days",
+            "scope_generated": "07-12-2026 12:00 UTC",
+            "key_metrics": [{"metric": "Repositories Audited", "value": "42"}],
+            "top_risks": [{"severity": "Critical", "finding": "Short finding", "impact": "Short impact"}],
+            "recommended_actions": ["Short concrete action"],
+        }
+    )
     schema_note = (
-        f"\nReturn ONLY raw JSON matching this schema (no markdown fences):\n{json.dumps(SUMMARY_RESPONSE_SCHEMA)}\n"
+        f"\nReturn ONLY a populated JSON object (NOT a JSON Schema) using this exact structure (no markdown fences):\n{example_shape}\n"
         if include_schema
         else "\nReturn a JSON object matching the required schema.\n"
     )
@@ -362,27 +373,46 @@ def main() -> int:
                 model=ai_model,
                 provider=ai_provider,
             )
+            markdown = render_structured_markdown(
+                command=command,
+                raw_ai_output=ai_raw,
+                workbooks=workbooks,
+                run_url=run_url,
+                artifact_name=artifact_name,
+                actor=actor,
+                ai_engine=ai_engine,
+                summary_target=summary_target,
+            )
         except Exception as exc:  # noqa: BLE001
             print(f"::warning::External AI summary unavailable ({exc}); using deterministic summary.")
             ai_raw = build_deterministic_summary_json(digest)
             base_label = format_ai_engine_label(ai_provider or "auto", ai_model)
             ai_engine = f"{base_label} *(rate-limited / deterministic fallback)*"
+            markdown = render_structured_markdown(
+                command=command,
+                raw_ai_output=ai_raw,
+                workbooks=workbooks,
+                run_url=run_url,
+                artifact_name=artifact_name,
+                actor=actor,
+                ai_engine=ai_engine,
+                summary_target=summary_target,
+            )
     else:
         ai_raw = asyncio.run(generate_copilot_summary(command, digest, copilot_model))
         if not ai_raw:
             raise RuntimeError("GitHub Copilot returned an empty summary.")
         ai_engine = format_ai_engine_label("copilot", copilot_model)
-
-    markdown = render_structured_markdown(
-        command=command,
-        raw_ai_output=ai_raw,
-        workbooks=workbooks,
-        run_url=run_url,
-        artifact_name=artifact_name,
-        actor=actor,
-        ai_engine=ai_engine,
-        summary_target=summary_target,
-    )
+        markdown = render_structured_markdown(
+            command=command,
+            raw_ai_output=ai_raw,
+            workbooks=workbooks,
+            run_url=run_url,
+            artifact_name=artifact_name,
+            actor=actor,
+            ai_engine=ai_engine,
+            summary_target=summary_target,
+        )
     summary_path.write_text(markdown, encoding="utf-8")
     print(f"Wrote {summary_path} ({len(markdown)} bytes)")
     return 0
