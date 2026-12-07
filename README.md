@@ -79,6 +79,12 @@ Core audit permissions are **read-only**. Add write permissions only if using `/
 
 ## How to Use
 
+| Method | Use Case |
+| :--- | :--- |
+| **[Method 1: Local CLI](#method-1-local-cli)** | Ad-hoc local scans & Excel reports |
+| **[Method 2: GitHub Actions](#method-2-github-actions-scheduled--manual-cicd)** | Scheduled or manual CI/CD audits |
+| **[Method 3: Repo360 ChatOps](#method-3-repo360-chatops-github-copilot--issue-slash-commands)** | Issue slash commands with Copilot (`/audit`, `/go`, `/admin`) |
+
 ### Method 1: Local CLI
 
 1. **Install:**
