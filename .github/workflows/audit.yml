@@ -16,7 +16,7 @@ on:
         type: string
         default: ""
       features:
-        description: "Audit Features"
+        description: "Governance & Compliance Scope"
         type: choice
         options:
           - All
