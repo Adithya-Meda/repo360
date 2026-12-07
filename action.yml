@@ -238,8 +238,9 @@ runs:
         GH_REPO: ${{ github.repository }}
         ISSUE_NUMBER: ${{ github.event.issue.number }}
         COMMAND: ${{ steps.parse.outputs.command }}
+        COMMENT_ACTOR: ${{ github.event.comment.user.login }}
       run: |
-        BODY="$(printf '**Repo360** — Running `/%s`...  \n_Results will be posted here once complete._' "$COMMAND")"
+        BODY="$(printf '**Repo360** — Running `/%s` for `@%s`...  \n_Results will be posted here once complete._' "$COMMAND" "$COMMENT_ACTOR")"
         gh issue comment "$ISSUE_NUMBER" --body "$BODY"
 
     - name: "Set up Node.js for Copilot CLI"
@@ -306,6 +307,7 @@ runs:
         OUTPUT_DIR: ${{ inputs.output_dir }}
         ARTIFACT_NAME: repo360-${{ steps.parse.outputs.command }}-run-${{ github.run_id }}
         RUN_URL: "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        COMMENT_ACTOR: ${{ github.event.comment.user.login }}
         COPILOT_MODEL: ${{ inputs.copilot_model }}
         SUMMARY_PATH: "${{ runner.temp }}/repo360-summary.md"
       run: python -m repo360.chatops.summarize_with_copilot
@@ -322,6 +324,7 @@ runs:
         ISSUE_NUMBER: ${{ github.event.issue.number }}
         ISSUE_URL: ${{ github.event.issue.html_url }}
         RUN_URL: "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        COMMENT_ACTOR: ${{ github.event.comment.user.login }}
         INPUT_ORG: ${{ steps.parse.outputs.org }}
         COMMENT_REST: ${{ steps.parse.outputs.comment_rest }}
         COPILOT_MODEL: ${{ inputs.copilot_model }}

@@ -118,9 +118,11 @@ def render_structured_markdown(
     workbooks: List[Path],
     run_url: str,
     artifact_name: str,
+    actor: str = "",
 ) -> str:
     """Render Copilot JSON output into a uniform, structured GitHub Issue comment."""
     file_list = "\n".join(f"- `{p.name}`" for p in workbooks) or "- *(No files found)*"
+    actor_line = f"**Requested by:** `@{actor}`\n\n" if actor else ""
     cleaned = raw_ai_output.strip()
     if cleaned.startswith("```"):
         cleaned = cleaned.strip("`")
@@ -132,6 +134,7 @@ def render_structured_markdown(
     except json.JSONDecodeError:
         return (
             f"## Repo360 `/{command}` Copilot Executive Summary\n\n"
+            f"{actor_line}"
             f"{raw_ai_output.strip()}\n\n"
             f"---\n"
             f"### Generated Workbooks\n{file_list}\n\n"
@@ -159,6 +162,8 @@ def render_structured_markdown(
         raise RuntimeError(f"Copilot returned empty summary fields: {raw_ai_output[:300]}")
 
     lines: List[str] = [f"## 📊 Repo360 `/{command}` Copilot Executive Summary", ""]
+    if actor:
+        lines.extend([f"**Requested by:** `@{actor}`", ""])
     if scope_parts:
         lines.extend(["  |  ".join(scope_parts), ""])
 
@@ -251,6 +256,7 @@ def main() -> int:
     run_url = os.environ.get("RUN_URL", "")
     artifact_name = os.environ.get("ARTIFACT_NAME", "repo360-chatops-reports")
     model = os.environ.get("COPILOT_MODEL", "").strip()
+    actor = os.environ.get("COMMENT_ACTOR", "").strip()
     summary_path = Path(os.environ.get("SUMMARY_PATH", "summary.md"))
 
     digest = extract_workbook_digest(output_dir)
@@ -266,6 +272,7 @@ def main() -> int:
         workbooks=workbooks,
         run_url=run_url,
         artifact_name=artifact_name,
+        actor=actor,
     )
     summary_path.write_text(markdown, encoding="utf-8")
     print(f"Wrote {summary_path} ({len(markdown)} bytes)")

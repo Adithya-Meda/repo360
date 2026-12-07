@@ -88,3 +88,8 @@ def test_copilot_json_retries_empty_and_reuses_client() -> None:
     assert fake_session.send_and_wait.await_count == 2
     fake_client.start.assert_not_awaited()
     fake_client.stop.assert_not_awaited()
+
+
+def test_render_proceed_summary_includes_actor() -> None:
+    md = render_proceed_summary([], "https://example.com/run/1", actor="alice")
+    assert "**Requested by:** `@alice`" in md

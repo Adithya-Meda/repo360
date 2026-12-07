@@ -499,14 +499,17 @@ def open_remediation_pr(
     return pr_resp.json()["html_url"]
 
 
-def render_proceed_summary(results: List[Dict[str, str]], run_url: str) -> str:
-    """Render a clean Markdown summary of `/proceed` PR outcomes."""
-    lines = [
-        "## 🛠️ Repo360 `/go` Autonomous Remediation Summary",
-        "",
-        "| Repository | Check | File | Status | Pull Request |",
-        "| :--- | :--- | :--- | :--- | :--- |",
-    ]
+def render_proceed_summary(results: List[Dict[str, str]], run_url: str, actor: str = "") -> str:
+    """Render a clean Markdown summary of `/go` PR outcomes."""
+    lines = ["## 🛠️ Repo360 `/go` Autonomous Remediation Summary", ""]
+    if actor:
+        lines.extend([f"**Requested by:** `@{actor}`", ""])
+    lines.extend(
+        [
+            "| Repository | Check | File | Status | Pull Request |",
+            "| :--- | :--- | :--- | :--- | :--- |",
+        ]
+    )
     for r in results:
         lines.append(
             f"| `{r['repo']}` | `{r['check']}` | `{r['file']}` | {r['status']} | {r['pr']} |"
@@ -681,6 +684,7 @@ async def _async_main() -> int:
     run_url = os.environ.get("RUN_URL", "").strip()
     org_filter = os.environ.get("INPUT_ORG", "").strip()
     user_instruction = os.environ.get("COMMENT_REST", "").strip()
+    actor = os.environ.get("COMMENT_ACTOR", "").strip()
     model = os.environ.get("COPILOT_MODEL", "").strip()
     summary_path = Path(os.environ.get("SUMMARY_PATH", "summary.md"))
 
@@ -708,7 +712,7 @@ async def _async_main() -> int:
     finally:
         await client.stop()
 
-    markdown = render_proceed_summary(results, run_url)
+    markdown = render_proceed_summary(results, run_url, actor=actor)
     summary_path.write_text(markdown, encoding="utf-8")
     print(f"Wrote {summary_path} ({len(markdown)} bytes)")
     return 0
