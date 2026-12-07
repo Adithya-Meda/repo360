@@ -13,6 +13,7 @@ Platform governance, compliance, engineering intelligence, FinOps, and Copilot-p
 - **Admin Access:** Required to install the GitHub App and add repository secrets/variables.
 - **GitHub Copilot** *(for ChatOps)*: Enabled on the hub repository/organization (`copilot-requests: write`).
 - **Python 3.10+ & [pipx](https://pypa.github.io/pipx/)** *(for Local CLI only)*.
+- **External AI Key** *(optional, CLI & GitHub Actions)*: Google Gemini, OpenAI, or Anthropic key when enabling AI insights.
 
 ---
 
@@ -83,7 +84,7 @@ Core audit permissions are **read-only**. Add write permissions only if using `/
 | :--- | :--- |
 | **[Method 1: Local CLI](#method-1-local-cli)** | Ad-hoc local scans & Excel reports |
 | **[Method 2: GitHub Actions](#method-2-github-actions-scheduled--manual-cicd)** | Scheduled or manual CI/CD audits |
-| **[Method 3: Repo360 ChatOps](#method-3-repo360-chatops-github-copilot--issue-slash-commands)** | Issue slash commands with Copilot (`/audit`, `/go`, `/admin`) |
+| **[Method 3: Repo360 ChatOps](#method-3-repo360-chatops-github-copilot--issue-slash-commands)** | Issue slash commands with Copilot |
 
 ### Method 1: Local CLI
 
@@ -99,16 +100,8 @@ Core audit permissions are **read-only**. Add write permissions only if using `/
    ```bash
    repo360 audit
    repo360 dora --org OrgAlpha,OrgBeta
+   repo360 audit --require-ai yes --ai-key <YOUR_AI_API_KEY> # Optional external AI insights (Gemini/OpenAI/Anthropic)
    ```
-
-<details>
-<summary>CLI Environment Variables & Lifecycle Commands</summary>
-
-- `REPO360_APP_ID`, `REPO360_APP_PRIVATE_KEY` (PEM or base64 PEM), `REPO360_APP_PRIVATE_KEY_PATH`, `REPO360_APP_INSTALLATION_ID`
-- `REPO360_API_BASE_URL` (HTTPS), `REPO360_CONFIG_DIR`, `REPO360_TIMEZONE` / `TZ`, `REPO360_DEBUG=1`
-- Upgrade/uninstall: `repo360 upgrade [--tag v1.4.0]`, `repo360 uninstall`
-
-</details>
 
 ---
 
@@ -143,6 +136,8 @@ jobs:
           collect_finops: "true"
           collect_dora: "true"
           collect_bypass: "true"
+          require_ai: "no" # Set "yes" + ai_api_key for external AI insights
+          ai_api_key: ${{ secrets.AI_API_KEY }}
 ```
 
 <details>
