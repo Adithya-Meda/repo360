@@ -50,7 +50,7 @@ Platform governance, compliance, engineering intelligence, FinOps, and Copilot-p
 
 Core audit permissions are **read-only**. Add write permissions only if using `/go`, `/admin`, or organization ruleset auditing.
 
-### Read-Only (Audits & CLI)
+### Read-Only
 | Permission | Scope | Feature |
 | :--- | :--- | :--- |
 | `actions: read` | Repository | `audit`, `runners`, `finops`, `dora` |
@@ -70,7 +70,7 @@ Core audit permissions are **read-only**. Add write permissions only if using `/
 ### Optional Write Permissions
 | Permission | Scope | Required For |
 | :--- | :--- | :--- |
-| `administration: write` | Organization | Organization ruleset auditing (`GET /orgs/{org}/rulesets`) and `/admin` org settings |
+| `administration: write` | Organization | Organization ruleset auditing and `/admin` org settings |
 | `contents: write`, `pull_requests: write` | Repository | ChatOps `/go` and `/admin` governance PRs |
 | `workflows: write` | Repository | ChatOps `/go` and `/admin` workflow hardening PRs |
 | `administration: write` | Repository | ChatOps `/admin` repo settings (`retention`, `token_permissions`, `push_protection`, `archive`) |
