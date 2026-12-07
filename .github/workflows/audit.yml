@@ -15,28 +15,29 @@ on:
         description: "Organizations (optional)"
         type: string
         default: ""
-      collect_audit:
-        description: "Governance & security audit"
+      # Features Selection
+      audit:
+        description: "Features — Governance & security audit"
         type: boolean
         default: true
-      collect_activity:
-        description: "Contributor activity"
+      activity:
+        description: "Features — Contributor activity"
         type: boolean
         default: true
-      collect_runners:
-        description: "Self-hosted runners"
+      runners:
+        description: "Features — Self-hosted runners"
         type: boolean
         default: true
-      collect_finops:
-        description: "FinOps & storage"
+      finops:
+        description: "Features — FinOps & storage"
         type: boolean
         default: true
-      collect_dora:
-        description: "DORA metrics"
+      dora:
+        description: "Features — DORA metrics"
         type: boolean
         default: true
-      collect_bypass:
-        description: "Security & ruleset bypasses"
+      bypass:
+        description: "Features — Security & ruleset bypasses"
         type: boolean
         default: true
   schedule:
@@ -64,12 +65,12 @@ jobs:
           private_key: ${{ secrets.REPO360_APP_PRIVATE_KEY }}
           org: ${{ inputs.org || vars.REPO360_ORG }}
           artifact_name: repo360-audit-reports
-          collect_audit: ${{ github.event_name == 'schedule' && 'true' || format('{0}', inputs.collect_audit) }}
-          collect_activity: ${{ github.event_name == 'schedule' && 'true' || format('{0}', inputs.collect_activity) }}
-          collect_runners: ${{ github.event_name == 'schedule' && 'true' || format('{0}', inputs.collect_runners) }}
-          collect_finops: ${{ github.event_name == 'schedule' && 'true' || format('{0}', inputs.collect_finops) }}
-          collect_dora: ${{ github.event_name == 'schedule' && 'true' || format('{0}', inputs.collect_dora) }}
-          collect_bypass: ${{ github.event_name == 'schedule' && 'true' || format('{0}', inputs.collect_bypass) }}
+          collect_audit: ${{ github.event_name == 'schedule' && 'true' || format('{0}', inputs.audit) }}
+          collect_activity: ${{ github.event_name == 'schedule' && 'true' || format('{0}', inputs.activity) }}
+          collect_runners: ${{ github.event_name == 'schedule' && 'true' || format('{0}', inputs.runners) }}
+          collect_finops: ${{ github.event_name == 'schedule' && 'true' || format('{0}', inputs.finops) }}
+          collect_dora: ${{ github.event_name == 'schedule' && 'true' || format('{0}', inputs.dora) }}
+          collect_bypass: ${{ github.event_name == 'schedule' && 'true' || format('{0}', inputs.bypass) }}
           require_ai: ${{ (inputs.ai_mode || 'external') == 'external' && 'yes' || 'no' }}
           ai_api_key: ${{ (inputs.ai_mode || 'external') == 'external' && secrets.AI_API_KEY || '' }}
           ai_model: ${{ (inputs.ai_mode || 'external') == 'external' && vars.AI_MODEL || '' }}
