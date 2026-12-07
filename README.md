@@ -60,6 +60,8 @@ All core permissions are read-only by default. Note that for organization-level 
 | `members: read` | Organization | `audit`, `activity` |
 | `plan: read` | Organization | `finops` (Enhanced Billing Platform usage & compute metrics) |
 | `self_hosted_runners: read` | Organization | `audit`, `runners` |
+| `contents: write`, `pull_requests: write`, `workflows: write` *(optional)* | Repository | ChatOps `/go` & `/admin` PR remediation (`workflows: write` only for workflow hardening PRs) |
+| `administration: write` *(optional)* | Repository / Organization | ChatOps `/admin` direct settings updates (`retention`, `token_permissions`, `push_protection`, `archive`) |
 
 ---
 
@@ -209,6 +211,9 @@ jobs:
 | :--- | :--- | :--- | :--- |
 | `app_id` | Numeric GitHub App ID | String (numeric) | *Required* |
 | `private_key` | App RSA private key | String (`.pem`) | *Required* |
+| `execution_mode` | Smart routing mode (`"auto"` runs ChatOps on `issue_comment` and classic audit on `schedule`/`workflow_dispatch`) | `"auto"`, `"chatops"`, `"audit"` | `"auto"` |
+| `github_token` | Token with `issues:write` and `copilot-requests:write` (ChatOps mode) | String | `${{ github.token }}` |
+| `copilot_model` | Optional GitHub Copilot model ID (ChatOps mode) | String | `""` *(Copilot default)* |
 | `org` | Target organization filter list | String (`"org1,org2"`) | `""` *(All orgs)* |
 | `lookback_days` | Telemetry lookback window days | Integer (`"1"`-`"400"`) | `"90"` |
 | `include_archived` | Scan archived repository targets | `"true"`, `"false"` | `"false"` |
@@ -220,6 +225,64 @@ jobs:
 | `upload_artifact` | Upload workflow report artifact | `"true"`, `"false"` | `"true"` |
 | `artifact_name` | Workflow artifact bundle name | String | `"repo360-audit-reports"` |
 | `artifact_retention_days` | Artifact retention window days | Integer (`"1"`-`"90"`) | `"60"` |
+
+---
+
+### Method 3: Repo360 ChatOps (GitHub Copilot + Issue Slash Commands)
+
+Repo360's unified `action.yml` automatically routes `issue_comment` triggers (`execution_mode: "auto"`) into **ChatOps mode** powered by the GitHub Copilot SDK (`copilot-requests: write`) — no separate AI API key required.
+
+#### 1. Configure Secrets & Variables
+In your hub repository **Settings** &rarr; **Secrets and variables** &rarr; **Actions**:
+- `REPO360_APP_ID`: Numeric GitHub App ID (Variable or Secret)
+- `REPO360_APP_PRIVATE_KEY`: RSA private key `.pem` string (Secret)
+- `REPO360_ORG`: Optional comma-separated organization filter (Variable; omit to auto-discover all installed orgs)
+- `COPILOT_MODEL`: Optional GitHub Copilot model ID (Variable; uses Copilot default if omitted)
+
+#### 2. Workflow Example (`.github/workflows/chatops-audit.yml`)
+
+```yaml
+name: "Repo360 ChatOps"
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  issues: write
+  copilot-requests: write
+
+jobs:
+  chatops:
+    name: "Run Repo360 ChatOps"
+    runs-on: ubuntu-latest
+    steps:
+      - name: "Execute Repo360 ChatOps"
+        uses: Adithya-Meda/repo360@main # Pin to a release tag or commit SHA in production
+        with:
+          app_id: ${{ vars.REPO360_APP_ID }}
+          private_key: ${{ secrets.REPO360_APP_PRIVATE_KEY }}
+          org: ${{ vars.REPO360_ORG }}
+          copilot_model: ${{ vars.COPILOT_MODEL }}
+```
+
+#### 3. Supported Slash Commands
+
+Only repository `OWNER`, `MEMBER`, and `COLLABORATOR` comments on Issues (not PRs) can trigger ChatOps commands:
+
+| Command | Mode | Description |
+| :--- | :--- | :--- |
+| `/audit`, `/activity`, `/runners`, `/finops`, `/dora`, `/bypass`, `/all` | Audit + Copilot Summary | Runs the requested scan(s), uploads `.xlsx` artifacts, and posts a grounded Copilot Executive Summary on the Issue. Supports `--org OrgA,OrgB`. |
+| `/go <natural language>` | Autonomous PR Remediation | Resolves target repos and governance/workflow checks (`codeowners`, `dependabot`, `copilot_instructions`, `pull_request_template`, `issue_template`, `devcontainer`, `pre_commit`, `sha_pinning`, `concurrency`, `workflow_retention`) and opens PRs for review (max 3 repos/run). |
+| `/admin <natural language>` | Caller-Gated Admin Actions | Verifies the commenter has `admin` permission on each exact target repo/org, then applies direct GitHub settings (`retention`, `token_permissions`, `push_protection`, `archive` with `confirm`) and/or `remediate` PRs with a Current vs. Proposed/After table. Supports `dry run` preview mode. |
+
+#### 4. Example Issue Comments
+```text
+/all --org MyOrg
+/go add codeowners for my-repo with * @org-admin, /scripts/ @platform-team
+/admin set actions retention to 90 days on my-repo and add dependabot config on my-repo dry run
+```
 
 ---
 
