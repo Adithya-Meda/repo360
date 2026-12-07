@@ -15,16 +15,6 @@ on:
         description: "Organizations (optional)"
         type: string
         default: ""
-      runner_os:
-        description: "Runner OS"
-        type: choice
-        options:
-          - ubuntu-latest
-          - windows-latest
-          - macos-latest
-          - windows-and-macos
-          - all
-        default: ubuntu-latest
       collect_audit:
         description: "Governance & security audit"
         type: boolean
@@ -57,33 +47,9 @@ permissions:
   copilot-requests: write
 
 jobs:
-  prepare:
-    name: "Select Runner OS Matrix"
-    runs-on: ubuntu-latest
-    outputs:
-      os_matrix: ${{ steps.set_matrix.outputs.os_matrix }}
-    steps:
-      - id: set_matrix
-        shell: bash
-        env:
-          OS_TARGET: ${{ inputs.runner_os || 'ubuntu-latest' }}
-        run: |
-          case "$OS_TARGET" in
-            windows-latest)    echo 'os_matrix=["windows-latest"]' >> "$GITHUB_OUTPUT" ;;
-            macos-latest)      echo 'os_matrix=["macos-latest"]' >> "$GITHUB_OUTPUT" ;;
-            windows-and-macos) echo 'os_matrix=["windows-latest","macos-latest"]' >> "$GITHUB_OUTPUT" ;;
-            all)               echo 'os_matrix=["ubuntu-latest","windows-latest","macos-latest"]' >> "$GITHUB_OUTPUT" ;;
-            *)                 echo 'os_matrix=["ubuntu-latest"]' >> "$GITHUB_OUTPUT" ;;
-          esac
-
   governance-audit:
-    name: "Execute Advisory Audit (${{ matrix.os }})"
-    needs: prepare
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: ${{ fromJSON(needs.prepare.outputs.os_matrix) }}
+    name: "Execute Advisory Audit"
+    runs-on: ubuntu-latest
 
     steps:
       - name: "Checkout Repository"
@@ -97,7 +63,7 @@ jobs:
           app_id: ${{ vars.REPO360_APP_ID }}
           private_key: ${{ secrets.REPO360_APP_PRIVATE_KEY }}
           org: ${{ inputs.org || vars.REPO360_ORG }}
-          artifact_name: repo360-audit-reports-${{ matrix.os }}
+          artifact_name: repo360-audit-reports
           collect_audit: ${{ github.event_name == 'schedule' && 'true' || format('{0}', inputs.collect_audit) }}
           collect_activity: ${{ github.event_name == 'schedule' && 'true' || format('{0}', inputs.collect_activity) }}
           collect_runners: ${{ github.event_name == 'schedule' && 'true' || format('{0}', inputs.collect_runners) }}
