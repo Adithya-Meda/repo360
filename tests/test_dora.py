@@ -1434,8 +1434,9 @@ def test_all_time_multi_repo_per_repo_cadence_isolation():
 
     # Repo B: 20 deploys in the last 4 weeks (28 days)
     b_deploys = []
+    b_start = datetime.now(timezone.utc) - timedelta(days=27)
     for i in range(20):
-        dt = datetime(2026, 10, 26, 10, 0, 0, tzinfo=timezone.utc) + timedelta(days=i)
+        dt = b_start + timedelta(days=i)
         b_deploys.append(
             DeploymentRecord(
                 event_type="Deployment",

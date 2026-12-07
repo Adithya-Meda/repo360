@@ -1,0 +1,486 @@
+"""Caller-gated `/admin` actions for Repo360 ChatOps (free-flow natural language + flags)."""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import re
+import sys
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+import requests
+
+try:
+    from scripts.proceed_remediate import (
+        ALL_CHECKS,
+        _copilot_json,
+        _gh_headers,
+        discover_accessible_repos,
+        execute_remediation_plan_async,
+        fetch_issue_context,
+    )
+except ImportError:  # pragma: no cover - direct script execution in GitHub Actions
+    from proceed_remediate import (
+        ALL_CHECKS,
+        _copilot_json,
+        _gh_headers,
+        discover_accessible_repos,
+        execute_remediation_plan_async,
+        fetch_issue_context,
+    )
+
+from repo360.auth.github_app_auth import GitHubAppAuth
+
+MAX_TARGETS_PER_RUN = 3
+REQUEST_TIMEOUT = 30
+SUPPORTED_ACTIONS = ("retention", "token_permissions", "push_protection", "archive", "remediate")
+
+_DRY_RUN_RE = re.compile(r"(?:^|\s)(?:--dry-run|\bdry[\s-]+run\b)(?:\s|$)", re.IGNORECASE)
+_CONFIRM_RE = re.compile(r"(?:^|\s)(?:--confirm|\bconfirm(?:ed)?\b)(?:\s|$)", re.IGNORECASE)
+_REPO_FLAG_RE = re.compile(r"(?:^|\s)--repo(?:=|\s+)([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)(?:\s|$)")
+_ORG_FLAG_RE = re.compile(r"(?:^|\s)--org(?:=|\s+)([A-Za-z0-9_.-]+)(?:\s|$)")
+_DAYS_FLAG_RE = re.compile(r"(?:^|\s)--days(?:=|\s+)(\d+)(?:\s|$)")
+_DEFAULT_PERM_RE = re.compile(r"(?:^|\s)--default(?:=|\s+)(read|write)(?:\s|$)", re.IGNORECASE)
+_ENABLE_RE = re.compile(r"(?:^|\s)--enable(?:\s|$)", re.IGNORECASE)
+_DISABLE_RE = re.compile(r"(?:^|\s)--disable(?:\s|$)", re.IGNORECASE)
+
+ADMIN_PLAN_SCHEMA: Dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["actions"],
+    "properties": {
+        "actions": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": [
+                    "action",
+                    "scope",
+                    "target",
+                    "days",
+                    "permission",
+                    "enabled",
+                    "checks",
+                    "instruction",
+                ],
+                "properties": {
+                    "action": {"type": "string", "enum": list(SUPPORTED_ACTIONS)},
+                    "scope": {"type": "string", "enum": ["repo", "org"]},
+                    "target": {"type": "string"},
+                    "days": {"type": "integer"},
+                    "permission": {"type": "string", "enum": ["", "read", "write"]},
+                    "enabled": {"type": "boolean"},
+                    "checks": {
+                        "type": "array",
+                        "items": {"type": "string", "enum": ALL_CHECKS},
+                    },
+                    "instruction": {"type": "string"},
+                },
+            },
+        }
+    },
+}
+
+
+def discover_accessible_orgs(auth: GitHubAppAuth, org_filter: str = "") -> Dict[str, int]:
+    """Return {org_login_lower: installation_id} for org installations accessible to the App."""
+    allowed = {o.strip().lower() for o in org_filter.split(",") if o.strip()} if org_filter else None
+    orgs: Dict[str, int] = {}
+    for inst in auth.discover_installations():
+        acct = inst.get("account") or {}
+        login = str(acct.get("login") or "").strip()
+        inst_id = inst.get("id")
+        if not login or not inst_id:
+            continue
+        if allowed and login.lower() not in allowed:
+            continue
+        orgs[login.lower()] = int(inst_id)
+    return orgs
+
+
+def verify_caller_admin(
+    api_base: str,
+    actor: str,
+    actor_type: str,
+    scope: str,
+    target: str,
+    token: str,
+) -> Tuple[bool, str]:
+    """Verify the comment author is a human user with admin rights on the exact target."""
+    if not actor or actor_type != "User":
+        return False, "Caller must be a human GitHub `User` account (bot/non-user accounts are blocked)."
+
+    if scope == "repo":
+        url = f"{api_base}/repos/{target}/collaborators/{actor}/permission"
+        resp = requests.get(url, headers=_gh_headers(token), timeout=REQUEST_TIMEOUT)
+        if resp.status_code == 404:
+            return False, f"@{actor} is not a collaborator on `{target}`."
+        if not resp.ok:
+            return False, f"Could not verify permissions for @{actor} on `{target}` (HTTP {resp.status_code})."
+        perm = str((resp.json() or {}).get("permission") or "")
+        if perm != "admin":
+            return False, f"@{actor} has `{perm or 'none'}` permission on `{target}` (`admin` required)."
+        return True, f"Verified @{actor} has `admin` permission on `{target}`."
+
+    if scope == "org":
+        url = f"{api_base}/orgs/{target}/memberships/{actor}"
+        resp = requests.get(url, headers=_gh_headers(token), timeout=REQUEST_TIMEOUT)
+        if resp.status_code == 404:
+            return False, f"@{actor} is not a member of `{target}`."
+        if not resp.ok:
+            return False, f"Could not verify org membership for @{actor} in `{target}` (HTTP {resp.status_code})."
+        data = resp.json() or {}
+        state = str(data.get("state") or "")
+        role = str(data.get("role") or "")
+        if state != "active" or role != "admin":
+            return (
+                False,
+                f"@{actor} has org role `{role or 'none'}` (state=`{state or 'unknown'}`) in `{target}` (`active` `admin` required).",
+            )
+        return True, f"Verified @{actor} is an active `admin` of `{target}`."
+
+    return False, f"Unsupported privilege check scope `{scope}`."
+
+
+def parse_deterministic_admin_plan(comment_rest: str) -> List[Dict[str, Any]]:
+    """Optional fast-path for explicit `--repo`/`--org` flags; free-flow text uses Copilot."""
+    text = (comment_rest or "").strip()
+    if not text:
+        return []
+
+    first_token = text.split()[0].lower().replace("-", "_")
+    if first_token not in ("retention", "token_permissions", "push_protection", "archive"):
+        return []
+
+    repo_m = _REPO_FLAG_RE.search(text)
+    org_m = _ORG_FLAG_RE.search(text)
+    if not repo_m and not org_m:
+        return []
+
+    scope = "repo" if repo_m else "org"
+    target = repo_m.group(1) if repo_m else org_m.group(1)
+
+    item: Dict[str, Any] = {
+        "action": first_token,
+        "scope": scope,
+        "target": target,
+    }
+    if first_token == "retention":
+        days_m = _DAYS_FLAG_RE.search(text)
+        if not days_m:
+            return []
+        item["days"] = int(days_m.group(1))
+    elif first_token == "token_permissions":
+        perm_m = _DEFAULT_PERM_RE.search(text)
+        if not perm_m:
+            return []
+        item["permission"] = perm_m.group(1).lower()
+    elif first_token == "push_protection":
+        if scope != "repo":
+            return []
+        if _DISABLE_RE.search(text):
+            item["enabled"] = False
+        elif _ENABLE_RE.search(text):
+            item["enabled"] = True
+        else:
+            item["enabled"] = True
+    elif first_token == "archive":
+        if scope != "repo":
+            return []
+
+    return [item]
+
+
+async def resolve_admin_plan_async(
+    comment_rest: str,
+    accessible_repos: List[str],
+    accessible_orgs: List[str],
+    issue_context: str,
+    model: str,
+    client: Any = None,
+) -> List[Dict[str, Any]]:
+    """Resolve free-flow `/admin` text (or explicit flags) into structured admin actions."""
+    deterministic = parse_deterministic_admin_plan(comment_rest)
+    if deterministic:
+        return deterministic[:MAX_TARGETS_PER_RUN]
+
+    prompt = (
+        "You are Repo360 ChatOps Admin Planner. Convert the user's free-flow `/admin` request into one or more structured actions.\n"
+        "Supported actions:\n"
+        "1. `retention`: Set GitHub Actions artifact/log retention days (`scope`: 'repo' or 'org', `days`: integer 1..400).\n"
+        "2. `token_permissions`: Set default GITHUB_TOKEN workflow permission (`scope`: 'repo' or 'org', `permission`: 'read' or 'write').\n"
+        "3. `push_protection`: Enable/disable Secret Scanning Push Protection (`scope`: 'repo' only, `enabled`: true/false).\n"
+        "4. `archive`: Archive a repository (`scope`: 'repo' only).\n"
+        "5. `remediate`: Create/update governance or workflow files via Pull Request (`scope`: 'repo' only, `checks`: non-empty list from "
+        f"{ALL_CHECKS}, `instruction`: exact slice of user request for this repo such as usernames/paths).\n\n"
+        "Accessible repositories:\n" + "\n".join(f"- {r}" for r in accessible_repos[:100]) + "\n\n"
+        "Accessible organizations:\n" + "\n".join(f"- {o}" for o in accessible_orgs[:30]) + "\n\n"
+        f"Recent Issue context:\n{issue_context[:3000]}\n\n"
+        f"User `/admin` request:\n{comment_rest}\n\n"
+        f"Rules:\n"
+        f"- Match short repo names (e.g. 'repo360-chatops') to their exact `owner/repo` in Accessible repositories.\n"
+        f"- If the user asks for multiple tasks across different repos/orgs in one message, emit one action object per task.\n"
+        f"- Preserve exact usernames (`@user`), team names, paths, and numbers in `instruction` / fields.\n"
+        f"- Max {MAX_TARGETS_PER_RUN} actions per run."
+    )
+    plan = await _copilot_json(prompt, ADMIN_PLAN_SCHEMA, model, client=client)
+    actions = plan.get("actions") or []
+    return [a for a in actions if isinstance(a, dict)][:MAX_TARGETS_PER_RUN]
+
+
+def execute_admin_action(
+    api_base: str,
+    token: str,
+    item: Dict[str, Any],
+    dry_run: bool,
+    confirmed: bool,
+) -> Tuple[str, str]:
+    """Validate and execute one API-based `/admin` action. Returns (status_label, detail)."""
+    action = str(item.get("action") or "").strip().lower()
+    scope = str(item.get("scope") or "").strip().lower()
+    target = str(item.get("target") or "").strip()
+
+    if action == "retention":
+        days = item.get("days")
+        if not isinstance(days, int) or days < 1 or days > 400:
+            return "❌ Invalid", "`retention` requires a number of days between `1` and `400`."
+        url = (
+            f"{api_base}/repos/{target}/actions/permissions/artifact-and-log-retention"
+            if scope == "repo"
+            else f"{api_base}/orgs/{target}/actions/permissions/artifact-and-log-retention"
+        )
+        payload = {"days": days}
+        if dry_run:
+            return "🔍 Dry Run", f"Would `PUT {url}` with `days={days}`."
+        resp = requests.put(url, headers=_gh_headers(token), json=payload, timeout=REQUEST_TIMEOUT)
+        if resp.ok:
+            return "✅ Applied", f"Set Actions artifact/log retention on `{target}` to `{days}` days."
+        return "❌ Failed", f"GitHub API returned HTTP {resp.status_code}: {resp.text[:250]}"
+
+    if action == "token_permissions":
+        perm = str(item.get("permission") or "").strip().lower()
+        if perm not in ("read", "write"):
+            return "❌ Invalid", "`token_permissions` requires `read` or `write`."
+        url = (
+            f"{api_base}/repos/{target}/actions/permissions/workflow"
+            if scope == "repo"
+            else f"{api_base}/orgs/{target}/actions/permissions/workflow"
+        )
+        payload = {"default_workflow_permissions": perm}
+        if dry_run:
+            return "🔍 Dry Run", f"Would `PUT {url}` with `default_workflow_permissions={perm}`."
+        resp = requests.put(url, headers=_gh_headers(token), json=payload, timeout=REQUEST_TIMEOUT)
+        if resp.ok:
+            return "✅ Applied", f"Set default `GITHUB_TOKEN` workflow permissions on `{target}` to `{perm}`."
+        return "❌ Failed", f"GitHub API returned HTTP {resp.status_code}: {resp.text[:250]}"
+
+    if action == "push_protection":
+        if scope != "repo":
+            return "❌ Invalid", "`push_protection` is only supported on a repository."
+        enabled = bool(item.get("enabled", True))
+        status_val = "enabled" if enabled else "disabled"
+        url = f"{api_base}/repos/{target}"
+        payload = {"security_and_analysis": {"secret_scanning_push_protection": {"status": status_val}}}
+        if dry_run:
+            return "🔍 Dry Run", f"Would `PATCH {url}` setting `secret_scanning_push_protection={status_val}`."
+        resp = requests.patch(url, headers=_gh_headers(token), json=payload, timeout=REQUEST_TIMEOUT)
+        if resp.ok:
+            return "✅ Applied", f"Set Secret Scanning Push Protection on `{target}` to `{status_val}`."
+        return "❌ Failed", f"GitHub API returned HTTP {resp.status_code}: {resp.text[:250]}"
+
+    if action == "archive":
+        if scope != "repo":
+            return "❌ Invalid", "`archive` is only supported on a repository."
+        if not confirmed:
+            return "⛔ Blocked", f"Archiving `{target}` requires explicit `confirm` (or `--confirm`) in the `/admin` request."
+        url = f"{api_base}/repos/{target}"
+        if dry_run:
+            return "🔍 Dry Run", f"Would `PATCH {url}` with `archived=true`."
+        resp = requests.patch(url, headers=_gh_headers(token), json={"archived": True}, timeout=REQUEST_TIMEOUT)
+        if resp.ok:
+            return "✅ Applied", f"Archived repository `{target}`."
+        return "❌ Failed", f"GitHub API returned HTTP {resp.status_code}: {resp.text[:250]}"
+
+    return "❌ Invalid", f"Unsupported `/admin` action `{action}`."
+
+
+def render_admin_summary(
+    actor: str,
+    dry_run: bool,
+    results: List[Dict[str, str]],
+    run_url: str,
+) -> str:
+    """Render a clean Markdown report for `/admin` execution."""
+    mode_label = "DRY RUN" if dry_run else "LIVE"
+    lines = [
+        f"## Repo360 `/admin` Report ({mode_label})",
+        "",
+        f"**Requested by:** `@{actor or 'unknown'}`",
+        "",
+    ]
+    if not results:
+        lines.extend(
+            [
+                "No `/admin` actions were executed. Write natural language requests such as:",
+                "- `/admin create codeowners on repo360-chatops with @Adithya-Meda`",
+                "- `/admin update retention policy to 90 days on repo360-chatops`",
+                "- `/admin set default token permissions to read on my-org`",
+                "- `/admin enable push protection on my-repo`",
+                "- `/admin confirm archive my-old-repo`",
+                "- Add `dry run` anywhere to preview without making changes.",
+            ]
+        )
+    else:
+        lines.extend(["| Action | Target | Status | Details |", "|---|---|---|---|"])
+        for r in results:
+            lines.append(f"| `{r['action']}` | `{r['target']}` | {r['status']} | {r['detail']} |")
+
+    if run_url:
+        lines.extend(["", f"[Workflow Run]({run_url})"])
+    lines.append("")
+    return "\n".join(lines)
+
+
+async def _async_main() -> int:
+    from copilot import CopilotClient  # type: ignore[import-not-found]
+
+    summary_path = Path(os.environ.get("SUMMARY_PATH", "repo360-summary.md"))
+    app_id = os.environ.get("REPO360_APP_ID", "").strip()
+    private_key = os.environ.get("REPO360_APP_PRIVATE_KEY", "").strip()
+    api_base = os.environ.get("GITHUB_API_URL", "https://api.github.com").rstrip("/")
+    gh_token = os.environ.get("GITHUB_TOKEN", "").strip()
+    gh_repo = os.environ.get("GH_REPO", "").strip()
+    issue_number = os.environ.get("ISSUE_NUMBER", "").strip()
+    issue_url = os.environ.get("ISSUE_URL", "").strip()
+    run_id = os.environ.get("GITHUB_RUN_ID", "0").strip()
+    run_url = os.environ.get("RUN_URL", "").strip()
+    actor = os.environ.get("COMMENT_ACTOR", "").strip()
+    actor_type = os.environ.get("COMMENT_ACTOR_TYPE", "").strip()
+    input_org = os.environ.get("INPUT_ORG", "").strip()
+    comment_rest = os.environ.get("COMMENT_REST", "").strip()
+    model = os.environ.get("COPILOT_MODEL", "").strip()
+
+    dry_run = bool(_DRY_RUN_RE.search(f" {comment_rest} "))
+    confirmed = bool(_CONFIRM_RE.search(f" {comment_rest} "))
+
+    if not comment_rest:
+        summary_path.write_text(render_admin_summary(actor, dry_run, [], run_url), encoding="utf-8")
+        return 0
+
+    auth = GitHubAppAuth(app_id=app_id, private_key=private_key, api_base_url=api_base)
+    repos_meta = discover_accessible_repos(auth, api_base, input_org)
+    orgs_map = discover_accessible_orgs(auth, input_org)
+    issue_context = fetch_issue_context(api_base, gh_repo, issue_number, gh_token)
+
+    results: List[Dict[str, str]] = []
+    client = CopilotClient()
+    await client.start()
+    try:
+        plan = await resolve_admin_plan_async(
+            comment_rest=comment_rest,
+            accessible_repos=sorted(repos_meta.keys()),
+            accessible_orgs=sorted(orgs_map.keys()),
+            issue_context=issue_context,
+            model=model,
+            client=client,
+        )
+
+        for item in plan[:MAX_TARGETS_PER_RUN]:
+            action = str(item.get("action") or "").strip().lower()
+            scope = str(item.get("scope") or "").strip().lower()
+            target = str(item.get("target") or "").strip()
+
+            inst_id: Optional[int] = None
+            if scope == "repo" and target in repos_meta:
+                inst_id = int(repos_meta[target]["installation_id"])
+            elif scope == "org" and target.lower() in orgs_map:
+                inst_id = orgs_map[target.lower()]
+
+            if inst_id is None:
+                results.append(
+                    {
+                        "action": action or "unknown",
+                        "target": target or "(unspecified)",
+                        "status": "❌ Not Found",
+                        "detail": f"Target `{target}` is not accessible to the Repo360 GitHub App.",
+                    }
+                )
+                continue
+
+            token = auth.get_installation_token(installation_id=inst_id)
+            allowed, auth_detail = verify_caller_admin(api_base, actor, actor_type, scope, target, token)
+            if not allowed:
+                results.append(
+                    {
+                        "action": action or "unknown",
+                        "target": target,
+                        "status": "⛔ Denied",
+                        "detail": auth_detail,
+                    }
+                )
+                continue
+
+            if action == "remediate":
+                checks = [c for c in (item.get("checks") or []) if c in ALL_CHECKS]
+                if scope != "repo" or not checks:
+                    results.append(
+                        {
+                            "action": "remediate",
+                            "target": target,
+                            "status": "❌ Invalid",
+                            "detail": "`remediate` requires a repository target and at least one valid governance check.",
+                        }
+                    )
+                    continue
+                item_instruction = str(item.get("instruction") or comment_rest).strip()
+                if dry_run:
+                    results.append(
+                        {
+                            "action": f"remediate ({', '.join(checks)})",
+                            "target": target,
+                            "status": "🔍 Dry Run",
+                            "detail": f"Would open PR(s) for `{', '.join(checks)}` (`{item_instruction[:120]}`).",
+                        }
+                    )
+                    continue
+
+                rem_rows = await execute_remediation_plan_async(
+                    plan=[{"repo": target, "checks": checks, "instruction": item_instruction}],
+                    repos=repos_meta,
+                    auth=auth,
+                    api_base=api_base,
+                    user_instruction=item_instruction,
+                    run_id=run_id,
+                    issue_url=issue_url,
+                    model=model,
+                    client=client,
+                )
+                for row in rem_rows:
+                    detail = f"`{row['file']}` — {row['pr']}" if row["pr"] != "—" else f"`{row['file']}`"
+                    results.append(
+                        {
+                            "action": f"remediate ({row['check']})",
+                            "target": row["repo"],
+                            "status": row["status"],
+                            "detail": detail,
+                        }
+                    )
+                continue
+
+            status, detail = execute_admin_action(api_base, token, item, dry_run=dry_run, confirmed=confirmed)
+            results.append({"action": action, "target": target, "status": status, "detail": detail})
+    finally:
+        await client.stop()
+
+    summary_path.write_text(render_admin_summary(actor, dry_run, results, run_url), encoding="utf-8")
+    return 0
+
+
+def main() -> int:
+    return asyncio.run(_async_main())
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,185 @@
+name: "Repo360 ChatOps"
+description: "Self-contained Repo360 governance & engineering intelligence action triggered by GitHub Issue slash commands with Copilot summaries, `/go` PR remediation, and caller-gated `/admin` actions."
+author: "Adithya Meda"
+
+inputs:
+  app_id:
+    description: "GitHub App numeric ID"
+    required: true
+  private_key:
+    description: "GitHub App RSA private key (.pem string)"
+    required: true
+  github_token:
+    description: "GitHub token with issues:write and copilot-requests:write permissions"
+    required: false
+    default: ${{ github.token }}
+  org:
+    description: "Optional default comma-separated list of organizations to audit"
+    required: false
+    default: ""
+  copilot_model:
+    description: "Optional GitHub Copilot model ID (uses Copilot default if omitted)"
+    required: false
+    default: ""
+  output_dir:
+    description: "Directory to store generated Excel workbooks"
+    required: false
+    default: "./repo360-output"
+  retention_days:
+    description: "Artifact retention period in days (1-90)"
+    required: false
+    default: "60"
+
+outputs:
+  triggered:
+    description: "Whether a valid Repo360 slash command was detected ('true' or 'false')"
+    value: ${{ steps.parse.outputs.triggered }}
+  command:
+    description: "Parsed slash command (audit, activity, runners, finops, dora, bypass, all, go, admin)"
+    value: ${{ steps.parse.outputs.command }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: "Set up Python"
+      if: >-
+        !github.event.issue.pull_request &&
+        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: "3.12"
+
+    - name: "Parse Slash Command"
+      id: parse
+      if: >-
+        !github.event.issue.pull_request &&
+        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+      shell: bash
+      env:
+        COMMENT_BODY: ${{ github.event.comment.body }}
+        DEFAULT_ORG: ${{ inputs.org }}
+      run: python "${{ github.action_path }}/../scripts/parse_command.py"
+
+    - name: "Acknowledge Command on Issue"
+      if: steps.parse.outputs.triggered == 'true'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github_token }}
+        GH_REPO: ${{ github.repository }}
+        ISSUE_NUMBER: ${{ github.event.issue.number }}
+        COMMAND: ${{ steps.parse.outputs.command }}
+      run: |
+        gh issue comment "$ISSUE_NUMBER" --body "Running Repo360 \`/${COMMAND}\`... Results will be posted here once complete."
+
+    - name: "Set up Node.js for Copilot CLI"
+      if: steps.parse.outputs.triggered == 'true'
+      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      with:
+        node-version: "22"
+
+    - name: "Install Repo360, Copilot CLI & Dependencies"
+      if: steps.parse.outputs.triggered == 'true'
+      shell: bash
+      run: |
+        npm install -g @github/copilot
+        python -m pip install --upgrade pip
+        python -m pip install "${{ github.action_path }}/..[chatops]" -r "${{ github.action_path }}/../requirements.txt"
+        repo360 version
+
+    - name: "Run Repo360 Audit"
+      if: steps.parse.outputs.triggered == 'true' && steps.parse.outputs.mode == 'audit'
+      shell: bash
+      env:
+        PYTHONUTF8: "1"
+        PYTHONIOENCODING: "utf-8"
+        REPO360_APP_ID: ${{ inputs.app_id }}
+        REPO360_APP_PRIVATE_KEY: ${{ inputs.private_key }}
+        INPUT_ORG: ${{ steps.parse.outputs.org }}
+        INPUT_OUTPUT_DIR: ${{ inputs.output_dir }}
+        INPUT_COLLECT_AUDIT: ${{ steps.parse.outputs.collect_audit }}
+        INPUT_COLLECT_ACTIVITY: ${{ steps.parse.outputs.collect_activity }}
+        INPUT_COLLECT_RUNNERS: ${{ steps.parse.outputs.collect_runners }}
+        INPUT_COLLECT_FINOPS: ${{ steps.parse.outputs.collect_finops }}
+        INPUT_COLLECT_DORA: ${{ steps.parse.outputs.collect_dora }}
+        INPUT_COLLECT_BYPASS: ${{ steps.parse.outputs.collect_bypass }}
+      run: |
+        COMMON_ARGS=(--output-dir "$INPUT_OUTPUT_DIR" --require-ai no)
+        if [ -n "$INPUT_ORG" ]; then
+          COMMON_ARGS+=(--org "$INPUT_ORG")
+        fi
+
+        [ "$INPUT_COLLECT_AUDIT" = "true" ] && repo360 audit "${COMMON_ARGS[@]}"
+        [ "$INPUT_COLLECT_ACTIVITY" = "true" ] && repo360 activity "${COMMON_ARGS[@]}"
+        [ "$INPUT_COLLECT_RUNNERS" = "true" ] && repo360 runners "${COMMON_ARGS[@]}"
+        [ "$INPUT_COLLECT_FINOPS" = "true" ] && repo360 finops "${COMMON_ARGS[@]}"
+        [ "$INPUT_COLLECT_DORA" = "true" ] && repo360 dora "${COMMON_ARGS[@]}"
+        [ "$INPUT_COLLECT_BYPASS" = "true" ] && repo360 bypass "${COMMON_ARGS[@]}"
+        true
+
+    - name: "Upload Excel Report Artifact"
+      if: steps.parse.outputs.triggered == 'true' && steps.parse.outputs.mode == 'audit'
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      with:
+        name: repo360-${{ steps.parse.outputs.command }}-run-${{ github.run_id }}
+        path: ${{ inputs.output_dir }}/*.xlsx
+        retention-days: ${{ inputs.retention_days }}
+
+    - name: "Generate Copilot Executive Summary"
+      if: steps.parse.outputs.triggered == 'true' && steps.parse.outputs.mode == 'audit'
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github_token }}
+        REPO360_COMMAND: ${{ steps.parse.outputs.command }}
+        OUTPUT_DIR: ${{ inputs.output_dir }}
+        ARTIFACT_NAME: repo360-${{ steps.parse.outputs.command }}-run-${{ github.run_id }}
+        RUN_URL: "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        COPILOT_MODEL: ${{ inputs.copilot_model }}
+        SUMMARY_PATH: "${{ runner.temp }}/repo360-summary.md"
+      run: python "${{ github.action_path }}/../scripts/summarize_with_copilot.py"
+
+    - name: "Run Autonomous /go Remediation"
+      if: steps.parse.outputs.triggered == 'true' && steps.parse.outputs.mode == 'go'
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github_token }}
+        REPO360_APP_ID: ${{ inputs.app_id }}
+        REPO360_APP_PRIVATE_KEY: ${{ inputs.private_key }}
+        GH_REPO: ${{ github.repository }}
+        ISSUE_NUMBER: ${{ github.event.issue.number }}
+        ISSUE_URL: ${{ github.event.issue.html_url }}
+        RUN_URL: "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        INPUT_ORG: ${{ steps.parse.outputs.org }}
+        COMMENT_REST: ${{ steps.parse.outputs.comment_rest }}
+        COPILOT_MODEL: ${{ inputs.copilot_model }}
+        SUMMARY_PATH: "${{ runner.temp }}/repo360-summary.md"
+      run: python "${{ github.action_path }}/../scripts/proceed_remediate.py"
+
+    - name: "Run Caller-Gated /admin Action"
+      if: steps.parse.outputs.triggered == 'true' && steps.parse.outputs.mode == 'admin'
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github_token }}
+        REPO360_APP_ID: ${{ inputs.app_id }}
+        REPO360_APP_PRIVATE_KEY: ${{ inputs.private_key }}
+        GH_REPO: ${{ github.repository }}
+        ISSUE_NUMBER: ${{ github.event.issue.number }}
+        ISSUE_URL: ${{ github.event.issue.html_url }}
+        RUN_URL: "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        COMMENT_ACTOR: ${{ github.event.comment.user.login }}
+        COMMENT_ACTOR_TYPE: ${{ github.event.comment.user.type }}
+        INPUT_ORG: ${{ steps.parse.outputs.org }}
+        COMMENT_REST: ${{ steps.parse.outputs.comment_rest }}
+        COPILOT_MODEL: ${{ inputs.copilot_model }}
+        SUMMARY_PATH: "${{ runner.temp }}/repo360-summary.md"
+      run: python "${{ github.action_path }}/../scripts/admin_actions.py"
+
+    - name: "Post Result to Issue"
+      if: steps.parse.outputs.triggered == 'true'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github_token }}
+        GH_REPO: ${{ github.repository }}
+        ISSUE_NUMBER: ${{ github.event.issue.number }}
+        SUMMARY_PATH: "${{ runner.temp }}/repo360-summary.md"
+      run: |
+        gh issue comment "$ISSUE_NUMBER" --body-file "$SUMMARY_PATH"

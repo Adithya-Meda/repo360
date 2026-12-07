@@ -1,0 +1,155 @@
+"""Unit tests for caller-gated `/admin` actions."""
+
+import asyncio
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
+
+from scripts.admin_actions import (
+    _CONFIRM_RE,
+    _DRY_RUN_RE,
+    ADMIN_PLAN_SCHEMA,
+    execute_admin_action,
+    parse_deterministic_admin_plan,
+    render_admin_summary,
+    resolve_admin_plan_async,
+    verify_caller_admin,
+)
+
+
+def _mock_resp(ok: bool = True, status_code: int = 200, payload=None, text: str = ""):
+    return SimpleNamespace(
+        ok=ok,
+        status_code=status_code,
+        json=lambda: payload,
+        text=text,
+    )
+
+
+def test_verify_caller_admin_blocks_bots() -> None:
+    allowed, msg = verify_caller_admin("https://api.github.com", "dependabot[bot]", "Bot", "repo", "o/r", "tok")
+    assert allowed is False
+    assert "User" in msg
+
+
+def test_verify_caller_admin_repo_allows_admin_and_denies_write() -> None:
+    with patch("scripts.admin_actions.requests.get", return_value=_mock_resp(True, 200, {"permission": "admin"})):
+        allowed, _ = verify_caller_admin("https://api.github.com", "alice", "User", "repo", "o/r", "tok")
+    assert allowed is True
+
+    with patch("scripts.admin_actions.requests.get", return_value=_mock_resp(True, 200, {"permission": "write"})):
+        allowed, msg = verify_caller_admin("https://api.github.com", "bob", "User", "repo", "o/r", "tok")
+    assert allowed is False
+    assert "admin" in msg
+
+
+def test_verify_caller_admin_org_requires_active_admin() -> None:
+    with patch(
+        "scripts.admin_actions.requests.get",
+        return_value=_mock_resp(True, 200, {"state": "active", "role": "admin"}),
+    ):
+        allowed, _ = verify_caller_admin("https://api.github.com", "alice", "User", "org", "my-org", "tok")
+    assert allowed is True
+
+    with patch(
+        "scripts.admin_actions.requests.get",
+        return_value=_mock_resp(True, 200, {"state": "active", "role": "member"}),
+    ):
+        allowed, _ = verify_caller_admin("https://api.github.com", "bob", "User", "org", "my-org", "tok")
+    assert allowed is False
+
+
+def test_parse_deterministic_admin_plan() -> None:
+    plan = parse_deterministic_admin_plan("retention --repo owner/repo --days 14 --dry-run")
+    assert plan == [{"action": "retention", "scope": "repo", "target": "owner/repo", "days": 14}]
+
+    perm_plan = parse_deterministic_admin_plan("token-permissions --org my-org --default read")
+    assert perm_plan == [{"action": "token_permissions", "scope": "org", "target": "my-org", "permission": "read"}]
+
+
+def test_execute_admin_action_dry_run_and_confirm_gate() -> None:
+    with patch("scripts.admin_actions.requests.put") as mock_put:
+        status, detail = execute_admin_action(
+            "https://api.github.com",
+            "tok",
+            {"action": "retention", "scope": "repo", "target": "o/r", "days": 14},
+            dry_run=True,
+            confirmed=False,
+        )
+    assert status == "🔍 Dry Run"
+    assert "artifact-and-log-retention" in detail
+    assert "days=14" in detail
+    mock_put.assert_not_called()
+
+    status, _ = execute_admin_action(
+        "https://api.github.com",
+        "tok",
+        {"action": "archive", "scope": "repo", "target": "o/r"},
+        dry_run=False,
+        confirmed=False,
+    )
+    assert status == "⛔ Blocked"
+
+    with patch("scripts.admin_actions.requests.patch", return_value=_mock_resp(True, 200, {})) as mock_patch:
+        status, _ = execute_admin_action(
+            "https://api.github.com",
+            "tok",
+            {"action": "archive", "scope": "repo", "target": "o/r"},
+            dry_run=False,
+            confirmed=True,
+        )
+    assert status == "✅ Applied"
+    mock_patch.assert_called_once()
+
+
+def test_render_admin_summary() -> None:
+    empty_md = render_admin_summary("alice", True, [], "https://example.com/run/1")
+    assert "DRY RUN" in empty_md
+    assert "/admin create codeowners" in empty_md
+
+    populated_md = render_admin_summary(
+        "alice",
+        False,
+        [{"action": "retention", "target": "o/r", "status": "✅ Applied", "detail": "Set to 14 days."}],
+        "https://example.com/run/1",
+    )
+    assert "| `retention` | `o/r` | ✅ Applied |" in populated_md
+
+
+def test_free_flow_multi_action_and_natural_flags() -> None:
+    item_schema = ADMIN_PLAN_SCHEMA["properties"]["actions"]["items"]
+    assert set(item_schema["required"]) == set(item_schema["properties"].keys())
+    assert _DRY_RUN_RE.search(" update retention to 90 days dry run ")
+    assert _CONFIRM_RE.search(" please confirm archive old-repo ")
+
+    mocked_plan = {
+        "actions": [
+            {
+                "action": "remediate",
+                "scope": "repo",
+                "target": "org/repo-a",
+                "checks": ["codeowners"],
+                "instruction": "create codeowners with @alice",
+            },
+            {
+                "action": "retention",
+                "scope": "repo",
+                "target": "org/repo-b",
+                "days": 90,
+            },
+        ]
+    }
+    with patch("scripts.admin_actions._copilot_json", new=AsyncMock(return_value=mocked_plan)):
+        plan = asyncio.run(
+            resolve_admin_plan_async(
+                comment_rest="create codeowners on repo-a with @alice, update retention from 120 to 90 days on repo-b",
+                accessible_repos=["org/repo-a", "org/repo-b"],
+                accessible_orgs=["org"],
+                issue_context="",
+                model="",
+            )
+        )
+    assert len(plan) == 2
+    assert plan[0]["action"] == "remediate"
+    assert plan[0]["checks"] == ["codeowners"]
+    assert plan[1]["action"] == "retention"
+    assert plan[1]["days"] == 90

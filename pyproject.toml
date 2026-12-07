@@ -62,6 +62,11 @@ dev = [
     "pip-audit>=2.7.0",
     "build>=1.2.0",
     "twine>=5.0.0",
+    "PyYAML>=6.0",
+]
+chatops = [
+    "PyYAML>=6.0",
+    "github-copilot-sdk>=0.1.0",
 ]
 
 [project.urls]
