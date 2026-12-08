@@ -94,7 +94,11 @@ def extract_workbook_digest(output_dir: Path) -> str:
     latest_wb = max(workbooks, key=lambda p: p.stat().st_mtime)
     sections: List[str] = []
     for wb_path in [latest_wb]:
-        wb = load_workbook(wb_path, read_only=True, data_only=True)
+        try:
+            wb = load_workbook(wb_path, read_only=True, data_only=True)
+        except Exception as exc:  # noqa: BLE001
+            sections.append(f"### Workbook: {wb_path.name}\n(Unable to read workbook: {exc})")
+            continue
         try:
             sections.append(f"### Workbook: {wb_path.name}")
             for sheet_idx, sheet_name in enumerate(wb.sheetnames[:MAX_SHEETS_PER_FILE]):
@@ -568,7 +572,11 @@ def _write_summary_to_workbooks(
     for wb_path in workbooks:
         if not wb_path.is_file():
             continue
-        wb = load_workbook(wb_path)
+        try:
+            wb = load_workbook(wb_path)
+        except Exception as exc:  # noqa: BLE001
+            print(f"[WARN] Could not update workbook {wb_path.name} ({exc}).")
+            continue
         try:
             sheet_name = "AI Executive Summary"
             if "AI Recommendations" in wb.sheetnames:
