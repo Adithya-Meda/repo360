@@ -772,6 +772,7 @@ def _run_interruptible_command(fn: Callable[[], int]) -> int:
 
 def _run_scan_with_copilot(command: str, runner: Callable[[], int]) -> int:
     """Run a scan subcommand and automatically generate an AI Executive Summary if configured."""
+    import time
     from pathlib import Path
     from .credentials import resolve_runtime_credentials
 
@@ -788,6 +789,14 @@ def _run_scan_with_copilot(command: str, runner: Callable[[], int]) -> int:
     use_copilot = llm_enabled and provider == "copilot"
     use_external_ai = llm_enabled and not use_copilot and bool(api_key and model)
 
+    out_dir_path = Path(known.output_dir or "./repo360-output")
+    run_start = time.time()
+    before_wbs = (
+        {p.resolve() for p in out_dir_path.glob("*.xlsx") if not p.name.startswith("~$")}
+        if out_dir_path.is_dir()
+        else set()
+    )
+
     prev_copilot_env = os.environ.get("REPO360_COPILOT_SUMMARY_ACTIVE")
     if use_copilot:
         os.environ["REPO360_COPILOT_SUMMARY_ACTIVE"] = "1"
@@ -798,20 +807,36 @@ def _run_scan_with_copilot(command: str, runner: Callable[[], int]) -> int:
             os.environ.pop("REPO360_COPILOT_SUMMARY_ACTIVE", None)
         else:
             os.environ["REPO360_COPILOT_SUMMARY_ACTIVE"] = prev_copilot_env
+
+    exact_wb: Optional[Path] = None
+    if exit_code == 0 and out_dir_path.is_dir():
+        cmd_lower = command.strip().lower()
+        candidates = [
+            p
+            for p in out_dir_path.glob("*.xlsx")
+            if not p.name.startswith("~$")
+            and (p.resolve() not in before_wbs or p.stat().st_mtime >= run_start)
+            and (f"_{cmd_lower}_" in p.name.lower() or p.stem.lower() == f"repo360_{cmd_lower}")
+        ]
+        if candidates:
+            exact_wb = max(candidates, key=lambda p: p.stat().st_mtime)
+
     if exit_code == 0 and use_copilot:
         from .chatops.summarize import run_cli_copilot_summary
 
         run_cli_copilot_summary(
             command=command,
-            output_dir=Path(known.output_dir or "./repo360-output"),
+            output_dir=out_dir_path,
             model=model,
+            target_workbook=exact_wb,
         )
     elif exit_code == 0 and use_external_ai:
         from .chatops.summarize import run_cli_external_ai_summary
 
         run_cli_external_ai_summary(
             command=command,
-            output_dir=Path(known.output_dir or "./repo360-output"),
+            output_dir=out_dir_path,
+            target_workbook=exact_wb,
         )
     return exit_code
 

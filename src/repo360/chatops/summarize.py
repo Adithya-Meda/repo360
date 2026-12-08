@@ -99,9 +99,16 @@ def _find_target_workbooks(output_dir: Path, command: str = "") -> List[Path]:
     return [max(workbooks, key=lambda p: p.stat().st_mtime)]
 
 
-def extract_workbook_digest(output_dir: Path, command: str = "") -> str:
-    """Extract a bounded, clean plain-text digest from the latest generated .xlsx report."""
-    target_workbooks = _find_target_workbooks(output_dir, command=command)
+def extract_workbook_digest(
+    output_dir: Path,
+    command: str = "",
+    target_workbook: Optional[Path] = None,
+) -> str:
+    """Extract a bounded, clean plain-text digest from the target or latest generated .xlsx report."""
+    if target_workbook is not None and target_workbook.is_file():
+        target_workbooks = [target_workbook]
+    else:
+        target_workbooks = _find_target_workbooks(output_dir, command=command)
     if not target_workbooks:
         return "No .xlsx workbooks were generated in the output directory."
 
@@ -719,7 +726,12 @@ def _write_summary_to_workbooks(
     return updated
 
 
-def run_cli_copilot_summary(command: str, output_dir: Path, model: str = "") -> Optional[Path]:
+def run_cli_copilot_summary(
+    command: str,
+    output_dir: Path,
+    model: str = "",
+    target_workbook: Optional[Path] = None,
+) -> Optional[Path]:
     """Generate and print a Copilot Executive Summary for a local CLI scan."""
     try:
         import copilot  # type: ignore[import-not-found]  # noqa: F401
@@ -734,10 +746,14 @@ def run_cli_copilot_summary(command: str, output_dir: Path, model: str = "") -> 
     if not ensure_copilot_cli():
         return None
 
-    workbooks = _find_target_workbooks(output_dir, command=command)
+    workbooks = (
+        [target_workbook]
+        if target_workbook is not None and target_workbook.is_file()
+        else _find_target_workbooks(output_dir, command=command)
+    )
     if not workbooks:
         return None
-    digest = extract_workbook_digest(output_dir, command=command)
+    digest = extract_workbook_digest(output_dir, command=command, target_workbook=workbooks[0])
     print("Generating AI Executive Summary via GitHub Copilot...")
     try:
         ai_raw = asyncio.run(generate_copilot_summary(command, digest, model))
@@ -754,7 +770,11 @@ def run_cli_copilot_summary(command: str, output_dir: Path, model: str = "") -> 
     return workbooks[-1]
 
 
-def run_cli_external_ai_summary(command: str, output_dir: Path) -> Optional[Path]:
+def run_cli_external_ai_summary(
+    command: str,
+    output_dir: Path,
+    target_workbook: Optional[Path] = None,
+) -> Optional[Path]:
     """Generate and print an External AI Executive Summary for a local CLI scan."""
     from repo360.credentials import resolve_runtime_credentials
 
@@ -763,10 +783,14 @@ def run_cli_external_ai_summary(command: str, output_dir: Path) -> Optional[Path
     model = str(creds.get("llm_model") or "").strip()
     api_key = str(creds.get("llm_api_key") or "").strip()
 
-    workbooks = _find_target_workbooks(output_dir, command=command)
+    workbooks = (
+        [target_workbook]
+        if target_workbook is not None and target_workbook.is_file()
+        else _find_target_workbooks(output_dir, command=command)
+    )
     if not workbooks:
         return None
-    digest = extract_workbook_digest(output_dir, command=command)
+    digest = extract_workbook_digest(output_dir, command=command, target_workbook=workbooks[0])
     provider_display = format_ai_engine_label(provider)
     print(f"Generating AI Executive Summary via {provider_display}...")
     try:
