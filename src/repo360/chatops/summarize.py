@@ -603,8 +603,9 @@ def _write_summary_to_workbooks(
             continue
         try:
             sheet_name = "AI Executive Summary"
-            if "AI Recommendations" in wb.sheetnames:
-                del wb["AI Recommendations"]
+            for legacy_name in ("AI Recommendations", "AI_Recommendations"):
+                if legacy_name in wb.sheetnames:
+                    del wb[legacy_name]
             if sheet_name in wb.sheetnames:
                 del wb[sheet_name]
             ws = wb.create_sheet(sheet_name, index=1 if wb.sheetnames else 0)
