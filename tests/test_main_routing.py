@@ -1,4 +1,4 @@
-﻿"""Tests for main CLI subcommand routing."""
+"""Tests for main CLI subcommand routing."""
 
 import sys
 from unittest.mock import MagicMock, patch
@@ -477,7 +477,7 @@ def test_action_yml_wires_all_chatops_modules() -> None:
     action_text = Path(__file__).resolve().parent.parent.joinpath("action.yml").read_text(encoding="utf-8")
     for mod in (
         "repo360.chatops.parse_command",
-        "repo360.chatops.summarize_with_copilot",
+        "repo360.chatops.summarize",
         "repo360.chatops.go_remediate",
         "repo360.chatops.admin_actions",
     ):
@@ -648,7 +648,7 @@ def test_health_cli_reports_online_for_copilot_provider(monkeypatch, capsys) -> 
         "repo360.auth.github_app_auth.GitHubAppAuth",
         lambda **kw: SimpleNamespace(discover_installations=lambda: [{"id": 1}]),
     )
-    monkeypatch.setattr("repo360.chatops.summarize_with_copilot.ensure_copilot_cli", lambda: "copilot")
+    monkeypatch.setattr("repo360.chatops.summarize.ensure_copilot_cli", lambda: "copilot")
     monkeypatch.setitem(sys.modules, "copilot", SimpleNamespace())
 
     rc = main_mod.main()

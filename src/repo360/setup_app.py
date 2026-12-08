@@ -818,7 +818,7 @@ def _prompt_ai_configuration(default_model: str = "") -> tuple[str, str, str, bo
 
     mode_choice = interruptible_input("Select AI mode [1-3] (default: 3): ", eof_default="").strip() or "3"
     if mode_choice == "1":
-        from .chatops.summarize_with_copilot import ensure_copilot_cli
+        from .chatops.summarize import ensure_copilot_cli
 
         print("Checking @github/copilot npm package (auto-installed into ~/.repo360/tools if npm is available)...")
         ensure_copilot_cli()

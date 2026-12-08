@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, patch
 
 from openpyxl import Workbook, load_workbook
 
-from repo360.chatops.summarize_with_copilot import (
+from repo360.chatops.summarize import (
     build_deterministic_summary_json,
     extract_workbook_digest,
     format_ai_engine_label,
@@ -161,9 +161,9 @@ def test_run_cli_copilot_summary_writes_markdown_file(tmp_path: Path) -> None:
     }
     with (
         patch.dict(sys.modules, {"copilot": SimpleNamespace()}),
-        patch("repo360.chatops.summarize_with_copilot._ensure_github_token_from_gh"),
-        patch("repo360.chatops.summarize_with_copilot.ensure_copilot_cli", return_value="copilot"),
-        patch("repo360.chatops.summarize_with_copilot.generate_copilot_summary", new=AsyncMock(return_value=json.dumps(payload))),
+        patch("repo360.chatops.summarize._ensure_github_token_from_gh"),
+        patch("repo360.chatops.summarize.ensure_copilot_cli", return_value="copilot"),
+        patch("repo360.chatops.summarize.generate_copilot_summary", new=AsyncMock(return_value=json.dumps(payload))),
     ):
         out_md = run_cli_copilot_summary("audit", tmp_path, model="gpt-4.1")
 

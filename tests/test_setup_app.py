@@ -1,4 +1,4 @@
-﻿"""Unit tests for GitHub App setup wizard."""
+"""Unit tests for GitHub App setup wizard."""
 
 from unittest.mock import MagicMock, patch
 import pytest
@@ -413,7 +413,7 @@ def test_prompt_ai_configuration_copilot_and_external(monkeypatch) -> None:
 
     answers = iter(["1", "gpt-4.1"])
     monkeypatch.setattr("repo360.setup_app.interruptible_input", lambda *_, **__: next(answers))
-    with patch("repo360.chatops.summarize_with_copilot.ensure_copilot_cli", return_value="copilot") as mock_cli:
+    with patch("repo360.chatops.summarize.ensure_copilot_cli", return_value="copilot") as mock_cli:
         prov, model, key, enabled = _prompt_ai_configuration()
     assert (prov, model, key, enabled) == ("copilot", "gpt-4.1", "", True)
     mock_cli.assert_called_once()

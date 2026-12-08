@@ -717,7 +717,7 @@ def _run_health_cli() -> int:
         with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
             fut_installs = executor.submit(auth.discover_installations)
             if provider == "copilot":
-                from .chatops.summarize_with_copilot import ensure_copilot_cli
+                from .chatops.summarize import ensure_copilot_cli
 
                 fut_ai = executor.submit(ensure_copilot_cli)
                 installs = fut_installs.result()
@@ -806,7 +806,7 @@ def _run_scan_with_copilot(command: str, runner: Callable[[], int]) -> int:
         else:
             os.environ["REPO360_COPILOT_SUMMARY_ACTIVE"] = prev_copilot_env
     if exit_code == 0 and use_copilot:
-        from .chatops.summarize_with_copilot import run_cli_copilot_summary
+        from .chatops.summarize import run_cli_copilot_summary
 
         run_cli_copilot_summary(
             command=command,
@@ -814,7 +814,7 @@ def _run_scan_with_copilot(command: str, runner: Callable[[], int]) -> int:
             model=copilot_model,
         )
     elif exit_code == 0 and (known.external_ai or "").strip().lower() == "yes":
-        from .chatops.summarize_with_copilot import run_cli_external_ai_summary
+        from .chatops.summarize import run_cli_external_ai_summary
 
         run_cli_external_ai_summary(
             command=command,
