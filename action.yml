@@ -1,5 +1,5 @@
-name: "Repo360"
-description: "360-Degree Platform Governance, Compliance, and Engineering Intelligence for GitHub Organizations."
+name: "Repo360 ChatOps"
+description: "Repo360 governance, engineering intelligence, `/go` PR remediation, and caller-gated `/admin` actions triggered by GitHub Issue slash commands with Copilot summaries."
 author: "Adithya Meda"
 
 inputs:
@@ -9,252 +9,40 @@ inputs:
   private_key:
     description: "GitHub App RSA private key (.pem string)"
     required: true
-  installation_id:
-    description: "GitHub App Installation ID (optional: auto-discovered across all organizations if omitted)"
-    required: false
-    default: ""
-  api_base_url:
-    description: "GitHub API Base URL: https://api.github.com for GitHub.com, https://api.<enterprise>.ghe.com for ghe.com, or https://ghe.company.com/api/v3 for GHES."
-    required: false
-    default: "https://api.github.com"
-  org:
-    description: "Optional comma-separated list of organizations to audit (e.g. 'org1,org2'). Audits all installed organizations if omitted."
-    required: false
-    default: ""
-  output_dir:
-    description: "Directory to save generated Excel reports"
-    required: false
-    default: "./repo360-output"
-  upload_artifact:
-    description: "Automatically upload generated reports (.xlsx) as a workflow artifact"
-    required: false
-    default: "true"
-  artifact_name:
-    description: "Name of the uploaded workflow artifact"
-    required: false
-    default: "repo360-audit-reports"
-  artifact_retention_days:
-    description: "Duration (in days) to retain the uploaded artifact"
-    required: false
-    default: "60"
-  require_ai:
-    description: "Enable AI-powered remediation and insights ('yes' or 'no', default: 'no'). Falls back to deterministic policy rules if AI is offline."
-    required: false
-    default: "no"
-  ai_api_key:
-    description: "Unified AI API key for any provider (Google Gemini, OpenAI, Anthropic)"
-    required: false
-    default: ""
-  ai_model:
-    description: "User-selected AI model. Required when require_ai is 'yes'."
-    required: false
-    default: ""
-  collect_audit:
-    description: "Run platform security and governance compliance audit ('true' or 'false')"
-    required: false
-    default: "false"
-  run_audit:
-    description: "Alias for collect_audit ('true' or 'false')"
-    required: false
-    default: "false"
-  collect_activity:
-    description: "Collect user activity and contributor metrics ('true' or 'false')"
-    required: false
-    default: "false"
-  collect_runners:
-    description: "Collect Actions self-hosted runner fleet metrics ('true' or 'false')"
-    required: false
-    default: "false"
-  collect_finops:
-    description: "Profile per-repository storage quotas and Actions artifacts ('true' or 'false')"
-    required: false
-    default: "false"
-  collect_dora:
-    description: "Calculate cross-organization DORA delivery flow metrics ('true' or 'false')"
-    required: false
-    default: "false"
-  collect_bypass:
-    description: "Audit secret scanning push-protection overrides and ruleset bypasses ('true' or 'false')"
-    required: false
-    default: "false"
-  lookback_days:
-    description: "Lookback window in days for activity, runners, dora, and bypass metrics (>=1, or 0 for full history)"
-    required: false
-    default: "90"
-  include_archived:
-    description: "Include archived repositories in analysis ('true' or 'false')"
-    required: false
-    default: "false"
-  workers:
-    description: "Concurrent worker thread pool count (0 for auto, 1-32)"
-    required: false
-    default: "0"
-  active_min_days:
-    description: "Minimum active days for 'Active' contributor tier in activity analysis (1-365)"
-    required: false
-    default: "8"
-  moderate_min_days:
-    description: "Minimum active days for 'Moderate' contributor tier in activity analysis (1-365)"
-    required: false
-    default: "3"
-  include_bots:
-    description: "Include bot accounts in activity analysis ('true' or 'false')"
-    required: false
-    default: "false"
-  include_forks:
-    description: "Include forked repositories in activity analysis ('true' or 'false')"
-    required: false
-    default: "false"
-  include_external:
-    description: "Include external/third-party contributors who are not org members in activity analysis ('true' or 'false')"
-    required: false
-    default: "false"
-  prod_envs:
-    description: "Optional comma-separated production environment filter for DORA metrics (default: all active deployment environments)"
-    required: false
-    default: ""
-  include_non_prod:
-    description: "Include lower/staged deployment environments in DORA metrics ('true' or 'false')"
-    required: false
-    default: "false"
-  incident_labels:
-    description: "Optional comma-separated incident issue labels for DORA MTTR (default: built-in incident labels)"
-    required: false
-    default: ""
-  max_runs:
-    description: "Max workflow runs per repository to inspect in runners analysis (0 for unlimited full lookback, or 1-1000)"
-    required: false
-    default: "0"
-  timezone:
-    description: "Optional timezone name for report timestamps (e.g. 'UTC', 'Asia/Kolkata', 'America/New_York'). Defaults to runner timezone."
-    required: false
-    default: ""
-  execution_mode:
-    description: "Execution mode: 'auto' (ChatOps on issue_comment, classic audit on schedule/workflow_dispatch), 'chatops', or 'audit'"
-    required: false
-    default: "auto"
   github_token:
-    description: "GitHub token with issues:write and copilot-requests:write permissions (used in ChatOps mode)"
+    description: "GitHub token with issues:write and copilot-requests:write permissions"
     required: false
     default: ${{ github.token }}
+  org:
+    description: "Optional comma-separated list of organizations to scope (auto-discovers all installed orgs if omitted)"
+    required: false
+    default: ""
   copilot_model:
     description: "Optional GitHub Copilot model ID (uses Copilot default if omitted)"
     required: false
     default: ""
-  copilot_summary:
-    description: "Generate a GitHub Copilot Executive Summary in the workflow summary for scheduled/manual runs ('true' or 'false', requires copilot-requests: write)"
+  output_dir:
+    description: "Directory to store generated Excel workbooks"
     required: false
-    default: "false"
-  features:
-    description: "Optional scope shorthand ('All', 'Audit', 'Activity', 'Runners', 'FinOps', 'DORA', 'Bypass', or comma-separated modules)"
+    default: "./repo360-output"
+  retention_days:
+    description: "Artifact retention period in days (1-90)"
     required: false
-    default: ""
-  ai_mode:
-    description: "Optional AI mode shorthand ('Copilot', 'BYOK', 'None')"
-    required: false
-    default: ""
-  gemini_api_key:
-    description: "Legacy alias for ai_api_key"
-    required: false
-    default: ""
-  openai_api_key:
-    description: "Legacy alias for ai_api_key"
-    required: false
-    default: ""
-  anthropic_api_key:
-    description: "Legacy alias for ai_api_key"
-    required: false
-    default: ""
-  llm_api_key:
-    description: "Legacy alias for ai_api_key"
-    required: false
-    default: ""
-  llm_provider:
-    description: "Legacy provider override ('gemini', 'openai', 'anthropic')"
-    required: false
-    default: ""
-  llm_model:
-    description: "Legacy alias for ai_model"
-    required: false
-    default: ""
+    default: "60"
 
 outputs:
-  output_dir:
-    description: "Directory containing generated audit workbooks (.xlsx)"
-    value: ${{ inputs.output_dir }}
-  execution_mode:
-    description: "Resolved execution mode ('chatops' or 'audit')"
-    value: ${{ steps.route.outputs.mode }}
   triggered:
-    description: "Whether a valid Repo360 slash command was detected in ChatOps mode ('true' or 'false')"
+    description: "Whether a valid Repo360 slash command was detected ('true' or 'false')"
     value: ${{ steps.parse.outputs.triggered }}
   command:
-    description: "Parsed ChatOps slash command (audit, activity, runners, finops, dora, bypass, all, go, admin)"
+    description: "Parsed slash command (audit, activity, runners, finops, dora, bypass, all, go, admin)"
     value: ${{ steps.parse.outputs.command }}
 
 runs:
   using: "composite"
   steps:
-    - name: "Resolve Execution Mode"
-      id: route
-      shell: bash
-      env:
-        INPUT_MODE: ${{ inputs.execution_mode }}
-        INPUT_AI_MODE: ${{ inputs.ai_mode }}
-        INPUT_COPILOT_SUMMARY: ${{ inputs.copilot_summary }}
-        INPUT_REQUIRE_AI: ${{ inputs.require_ai }}
-        EVENT_NAME: ${{ github.event_name }}
-      run: |
-        MODE="$(printf '%s' "${INPUT_MODE:-auto}" | tr '[:upper:]' '[:lower:]')"
-        if [ "$MODE" = "auto" ]; then
-          if [ "$EVENT_NAME" = "issue_comment" ]; then
-            MODE="chatops"
-          else
-            MODE="audit"
-          fi
-        fi
-        case "$MODE" in
-          chatops|audit) ;;
-          *)
-            echo "Error: Invalid execution_mode '$INPUT_MODE'. Expected 'auto', 'chatops', or 'audit'." >&2
-            exit 1
-            ;;
-        esac
-
-        AI_MODE_VAL="$(printf '%s' "${INPUT_AI_MODE:-}" | tr '[:upper:]' '[:lower:]')"
-        case "$AI_MODE_VAL" in
-          copilot)
-            COPILOT_SUM="true"
-            REQ_AI="no"
-            ;;
-          byok|external)
-            COPILOT_SUM="false"
-            REQ_AI="yes"
-            ;;
-          none)
-            COPILOT_SUM="false"
-            REQ_AI="no"
-            ;;
-          "")
-            COPILOT_SUM="$(printf '%s' "${INPUT_COPILOT_SUMMARY:-false}" | tr '[:upper:]' '[:lower:]')"
-            REQ_AI="$(printf '%s' "${INPUT_REQUIRE_AI:-no}" | tr '[:upper:]' '[:lower:]')"
-            ;;
-          *)
-            echo "Error: Invalid ai_mode '$INPUT_AI_MODE'. Expected 'Copilot', 'BYOK', or 'None'." >&2
-            exit 1
-            ;;
-        esac
-
-        {
-          echo "mode=$MODE"
-          echo "copilot_summary=$COPILOT_SUM"
-          echo "require_ai=$REQ_AI"
-        } >> "$GITHUB_OUTPUT"
-
-    # ── ChatOps Mode (issue_comment / Copilot-first) ─────────────────────────
-    - name: "Set up Python (ChatOps)"
+    - name: "Set up Python"
       if: >-
-        steps.route.outputs.mode == 'chatops' &&
         !github.event.issue.pull_request &&
         contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
       uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -264,7 +52,6 @@ runs:
     - name: "Parse Slash Command"
       id: parse
       if: >-
-        steps.route.outputs.mode == 'chatops' &&
         !github.event.issue.pull_request &&
         contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
       shell: bash
@@ -275,7 +62,7 @@ runs:
       run: python -m repo360.chatops.parse_command
 
     - name: "Acknowledge Command on Issue"
-      if: steps.route.outputs.mode == 'chatops' && steps.parse.outputs.triggered == 'true'
+      if: steps.parse.outputs.triggered == 'true'
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.github_token }}
@@ -288,13 +75,13 @@ runs:
         gh issue comment "$ISSUE_NUMBER" --body "$BODY"
 
     - name: "Set up Node.js for Copilot CLI"
-      if: steps.route.outputs.mode == 'chatops' && steps.parse.outputs.triggered == 'true'
+      if: steps.parse.outputs.triggered == 'true'
       uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
       with:
         node-version: "22"
 
     - name: "Install Repo360 & Copilot Dependencies"
-      if: steps.route.outputs.mode == 'chatops' && steps.parse.outputs.triggered == 'true'
+      if: steps.parse.outputs.triggered == 'true'
       shell: bash
       run: |
         npm install -g @github/copilot
@@ -303,15 +90,13 @@ runs:
         repo360 version
 
     - name: "Run ChatOps Audit"
-      if: steps.route.outputs.mode == 'chatops' && steps.parse.outputs.triggered == 'true' && steps.parse.outputs.mode == 'audit'
+      if: steps.parse.outputs.triggered == 'true' && steps.parse.outputs.mode == 'audit'
       shell: bash
       env:
         PYTHONUTF8: "1"
         PYTHONIOENCODING: "utf-8"
         REPO360_APP_ID: ${{ inputs.app_id }}
         REPO360_APP_PRIVATE_KEY: ${{ inputs.private_key }}
-        REPO360_APP_INSTALLATION_ID: ${{ inputs.installation_id }}
-        REPO360_API_BASE_URL: ${{ inputs.api_base_url }}
         INPUT_ORG: ${{ steps.parse.outputs.org }}
         INPUT_OUTPUT_DIR: ${{ inputs.output_dir }}
         INPUT_COLLECT_AUDIT: ${{ steps.parse.outputs.collect_audit }}
@@ -335,15 +120,15 @@ runs:
         true
 
     - name: "Upload ChatOps Excel Report Artifact"
-      if: steps.route.outputs.mode == 'chatops' && steps.parse.outputs.triggered == 'true' && steps.parse.outputs.mode == 'audit'
+      if: steps.parse.outputs.triggered == 'true' && steps.parse.outputs.mode == 'audit'
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
       with:
         name: repo360-${{ steps.parse.outputs.command }}-run-${{ github.run_id }}
         path: ${{ inputs.output_dir }}/*.xlsx
-        retention-days: ${{ inputs.artifact_retention_days }}
+        retention-days: ${{ inputs.retention_days }}
 
     - name: "Generate Copilot Executive Summary"
-      if: steps.route.outputs.mode == 'chatops' && steps.parse.outputs.triggered == 'true' && steps.parse.outputs.mode == 'audit'
+      if: steps.parse.outputs.triggered == 'true' && steps.parse.outputs.mode == 'audit'
       shell: bash
       env:
         GITHUB_TOKEN: ${{ inputs.github_token }}
@@ -357,13 +142,12 @@ runs:
       run: python -m repo360.chatops.summarize_with_copilot
 
     - name: "Run Autonomous /go Remediation"
-      if: steps.route.outputs.mode == 'chatops' && steps.parse.outputs.triggered == 'true' && steps.parse.outputs.mode == 'go'
+      if: steps.parse.outputs.triggered == 'true' && steps.parse.outputs.mode == 'go'
       shell: bash
       env:
         GITHUB_TOKEN: ${{ inputs.github_token }}
         REPO360_APP_ID: ${{ inputs.app_id }}
         REPO360_APP_PRIVATE_KEY: ${{ inputs.private_key }}
-        REPO360_API_BASE_URL: ${{ inputs.api_base_url }}
         GH_REPO: ${{ github.repository }}
         ISSUE_NUMBER: ${{ github.event.issue.number }}
         ISSUE_URL: ${{ github.event.issue.html_url }}
@@ -376,13 +160,12 @@ runs:
       run: python -m repo360.chatops.go_remediate
 
     - name: "Run Caller-Gated /admin Action"
-      if: steps.route.outputs.mode == 'chatops' && steps.parse.outputs.triggered == 'true' && steps.parse.outputs.mode == 'admin'
+      if: steps.parse.outputs.triggered == 'true' && steps.parse.outputs.mode == 'admin'
       shell: bash
       env:
         GITHUB_TOKEN: ${{ inputs.github_token }}
         REPO360_APP_ID: ${{ inputs.app_id }}
         REPO360_APP_PRIVATE_KEY: ${{ inputs.private_key }}
-        GITHUB_API_URL: ${{ inputs.api_base_url }}
         GH_REPO: ${{ github.repository }}
         ISSUE_NUMBER: ${{ github.event.issue.number }}
         ISSUE_URL: ${{ github.event.issue.html_url }}
@@ -396,7 +179,7 @@ runs:
       run: python -m repo360.chatops.admin_actions
 
     - name: "Post Result to Issue"
-      if: steps.route.outputs.mode == 'chatops' && steps.parse.outputs.triggered == 'true'
+      if: steps.parse.outputs.triggered == 'true'
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.github_token }}
@@ -405,237 +188,3 @@ runs:
         SUMMARY_PATH: "${{ runner.temp }}/repo360-summary.md"
       run: |
         gh issue comment "$ISSUE_NUMBER" --body-file "$SUMMARY_PATH"
-
-    # ── Classic Audit Mode (schedule / workflow_dispatch) ────────────────────
-    - name: "Set up Python Environment"
-      if: steps.route.outputs.mode == 'audit'
-      uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
-      with:
-        python-version: "3.12"
-
-    - name: "Install Repo360"
-      if: steps.route.outputs.mode == 'audit'
-      shell: bash
-      run: |
-        python -m pip install --upgrade pip
-        pip install "${{ github.action_path }}"
-        repo360 version
-
-    - name: "Execute Repo360 Telemetry"
-      if: steps.route.outputs.mode == 'audit'
-      shell: bash
-      env:
-        PYTHONUTF8: "1"
-        PYTHONIOENCODING: "utf-8"
-        REPO360_APP_ID: ${{ inputs.app_id }}
-        REPO360_APP_PRIVATE_KEY: ${{ inputs.private_key }}
-        REPO360_APP_INSTALLATION_ID: ${{ inputs.installation_id }}
-        REPO360_API_BASE_URL: ${{ inputs.api_base_url }}
-        REPO360_TIMEZONE: ${{ inputs.timezone }}
-        AI_API_KEY: ${{ inputs.ai_api_key || inputs.gemini_api_key || inputs.openai_api_key || inputs.anthropic_api_key || inputs.llm_api_key }}
-        AI_MODEL: ${{ inputs.ai_model || inputs.llm_model }}
-        AI_PROVIDER: ${{ inputs.llm_provider }}
-        INPUT_ORG: ${{ inputs.org }}
-        INPUT_OUTPUT_DIR: ${{ inputs.output_dir }}
-        INPUT_LOOKBACK_DAYS: ${{ inputs.lookback_days }}
-        INPUT_REQUIRE_AI: ${{ steps.route.outputs.require_ai }}
-        INPUT_FEATURES: ${{ inputs.features }}
-        INPUT_COLLECT_AUDIT: ${{ inputs.collect_audit }}
-        INPUT_RUN_AUDIT: ${{ inputs.run_audit }}
-        INPUT_COLLECT_ACTIVITY: ${{ inputs.collect_activity }}
-        INPUT_COLLECT_RUNNERS: ${{ inputs.collect_runners }}
-        INPUT_COLLECT_FINOPS: ${{ inputs.collect_finops }}
-        INPUT_COLLECT_DORA: ${{ inputs.collect_dora }}
-        INPUT_COLLECT_BYPASS: ${{ inputs.collect_bypass }}
-        INPUT_INCLUDE_ARCHIVED: ${{ inputs.include_archived }}
-        INPUT_WORKERS: ${{ inputs.workers }}
-        INPUT_ACTIVE_MIN_DAYS: ${{ inputs.active_min_days }}
-        INPUT_MODERATE_MIN_DAYS: ${{ inputs.moderate_min_days }}
-        INPUT_INCLUDE_BOTS: ${{ inputs.include_bots }}
-        INPUT_INCLUDE_FORKS: ${{ inputs.include_forks }}
-        INPUT_INCLUDE_EXTERNAL: ${{ inputs.include_external }}
-        INPUT_PROD_ENVS: ${{ inputs.prod_envs }}
-        INPUT_INCLUDE_NON_PROD: ${{ inputs.include_non_prod }}
-        INPUT_INCIDENT_LABELS: ${{ inputs.incident_labels }}
-        INPUT_MAX_RUNS: ${{ inputs.max_runs }}
-        INPUT_ARTIFACT_NAME: ${{ inputs.artifact_name }}
-      run: |
-        is_true() {
-          [ "$(printf '%s' "${1:-false}" | tr '[:upper:]' '[:lower:]')" = "true" ]
-        }
-
-        if [ -n "$INPUT_FEATURES" ]; then
-          FEAT_NORM=",$(printf '%s' "$INPUT_FEATURES" | tr '[:upper:]' '[:lower:]' | tr -d ' '),"
-          case "$FEAT_NORM" in *",all,"*)
-            INPUT_COLLECT_AUDIT="true"; INPUT_COLLECT_ACTIVITY="true"; INPUT_COLLECT_RUNNERS="true"
-            INPUT_COLLECT_FINOPS="true"; INPUT_COLLECT_DORA="true"; INPUT_COLLECT_BYPASS="true"
-            ;;
-          esac
-          case "$FEAT_NORM" in *",audit,"*) INPUT_COLLECT_AUDIT="true" ;; esac
-          case "$FEAT_NORM" in *",activity,"*) INPUT_COLLECT_ACTIVITY="true" ;; esac
-          case "$FEAT_NORM" in *",runners,"*) INPUT_COLLECT_RUNNERS="true" ;; esac
-          case "$FEAT_NORM" in *",finops,"*) INPUT_COLLECT_FINOPS="true" ;; esac
-          case "$FEAT_NORM" in *",dora,"*) INPUT_COLLECT_DORA="true" ;; esac
-          case "$FEAT_NORM" in *",bypass,"*) INPUT_COLLECT_BYPASS="true" ;; esac
-        fi
-
-        REQUIRE_AI_VAL="$(printf '%s' "${INPUT_REQUIRE_AI:-no}" | tr '[:upper:]' '[:lower:]')"
-        case "$REQUIRE_AI_VAL" in
-          yes|no) ;;
-          *)
-            echo "Error: Invalid require_ai input '$INPUT_REQUIRE_AI'. Expected 'yes' or 'no'." >&2
-            exit 1
-            ;;
-        esac
-
-        COMMON_ARGS=(--output-dir "$INPUT_OUTPUT_DIR" --require-ai "$REQUIRE_AI_VAL")
-        if [ -n "$INPUT_ORG" ]; then
-          COMMON_ARGS+=(--org "$INPUT_ORG")
-        fi
-        if is_true "$INPUT_INCLUDE_ARCHIVED"; then
-          COMMON_ARGS+=(--include-archived)
-        fi
-        if [ -n "$INPUT_WORKERS" ] && [ "$INPUT_WORKERS" != "0" ]; then
-          COMMON_ARGS+=(--workers "$INPUT_WORKERS")
-        fi
-
-        FEATURE_COUNT=0
-
-        if is_true "$INPUT_COLLECT_AUDIT" || is_true "$INPUT_RUN_AUDIT"; then
-          FEATURE_COUNT=$((FEATURE_COUNT + 1))
-          repo360 audit "${COMMON_ARGS[@]}"
-        fi
-
-        if is_true "$INPUT_COLLECT_ACTIVITY"; then
-          FEATURE_COUNT=$((FEATURE_COUNT + 1))
-          ACTIVITY_ARGS=(
-            "${COMMON_ARGS[@]}"
-            --lookback-days "$INPUT_LOOKBACK_DAYS"
-            --active-min-days "${INPUT_ACTIVE_MIN_DAYS:-8}"
-            --moderate-min-days "${INPUT_MODERATE_MIN_DAYS:-3}"
-          )
-          if is_true "$INPUT_INCLUDE_BOTS"; then
-            ACTIVITY_ARGS+=(--include-bots)
-          fi
-          if is_true "$INPUT_INCLUDE_FORKS"; then
-            ACTIVITY_ARGS+=(--include-forks)
-          fi
-          if is_true "$INPUT_INCLUDE_EXTERNAL"; then
-            ACTIVITY_ARGS+=(--include-external)
-          fi
-          repo360 activity "${ACTIVITY_ARGS[@]}"
-        fi
-
-        if is_true "$INPUT_COLLECT_RUNNERS"; then
-          FEATURE_COUNT=$((FEATURE_COUNT + 1))
-          RUNNERS_ARGS=(
-            "${COMMON_ARGS[@]}"
-            --lookback-days "$INPUT_LOOKBACK_DAYS"
-            --max-runs "${INPUT_MAX_RUNS:-0}"
-          )
-          repo360 runners "${RUNNERS_ARGS[@]}"
-        fi
-
-        if is_true "$INPUT_COLLECT_FINOPS"; then
-          FEATURE_COUNT=$((FEATURE_COUNT + 1))
-          repo360 finops "${COMMON_ARGS[@]}"
-        fi
-
-        if is_true "$INPUT_COLLECT_DORA"; then
-          FEATURE_COUNT=$((FEATURE_COUNT + 1))
-          DORA_ARGS=(
-            "${COMMON_ARGS[@]}"
-            --lookback-days "$INPUT_LOOKBACK_DAYS"
-          )
-          if [ -n "$INPUT_PROD_ENVS" ]; then
-            DORA_ARGS+=(--prod-envs "$INPUT_PROD_ENVS")
-          fi
-          if is_true "$INPUT_INCLUDE_NON_PROD"; then
-            DORA_ARGS+=(--include-non-prod)
-          fi
-          if [ -n "$INPUT_INCIDENT_LABELS" ]; then
-            DORA_ARGS+=(--incident-labels "$INPUT_INCIDENT_LABELS")
-          fi
-          repo360 dora "${DORA_ARGS[@]}"
-        fi
-
-        if is_true "$INPUT_COLLECT_BYPASS"; then
-          FEATURE_COUNT=$((FEATURE_COUNT + 1))
-          repo360 bypass "${COMMON_ARGS[@]}" --lookback-days "$INPUT_LOOKBACK_DAYS"
-        fi
-
-        if [ "$FEATURE_COUNT" -eq 0 ]; then
-          echo "INFO: No collection features enabled. Set at least one feature flag to 'true' (e.g. collect_audit: 'true')."
-        elif [ -n "$GITHUB_STEP_SUMMARY" ] && [ "${{ steps.route.outputs.copilot_summary }}" != "true" ] && [ "$REQUIRE_AI_VAL" != "yes" ]; then
-          {
-            echo "## Repo360 Platform Execution Summary"
-            echo ""
-            echo "| Scope Parameter | Calculation Policy |"
-            echo "| :--- | :--- |"
-            echo "| **Repository Scope** | **Source repositories only** (*forked repositories are excluded from calculations by default*) |"
-            echo "| **Contributor Scope** | **Organization members only** (*external contributor activities are excluded*) |"
-            echo "| **Repository Age Standard** | **New** ($\le$ 180 days / ~6 months) vs **Old** (> 180 days) |"
-            echo "| **Output Directory** | \`$INPUT_OUTPUT_DIR\` |"
-            echo ""
-            echo "All audit reports generated and saved to artifact \`${INPUT_ARTIFACT_NAME:-repo360-audit-reports}\`."
-          } >> "$GITHUB_STEP_SUMMARY"
-        fi
-
-    - name: "Publish Audit Reports Artifact"
-      if: always() && steps.route.outputs.mode == 'audit' && inputs.upload_artifact == 'true'
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-      with:
-        name: ${{ inputs.artifact_name }}
-        path: ${{ inputs.output_dir }}
-        retention-days: ${{ inputs.artifact_retention_days }}
-        if-no-files-found: ignore
-
-    - name: "Set up Node.js for Copilot Summary"
-      if: steps.route.outputs.mode == 'audit' && steps.route.outputs.copilot_summary == 'true'
-      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-      with:
-        node-version: "22"
-
-    - name: "Install Copilot Dependencies (Audit Summary)"
-      if: steps.route.outputs.mode == 'audit' && steps.route.outputs.copilot_summary == 'true'
-      shell: bash
-      run: |
-        npm install -g @github/copilot
-        python -m pip install "${{ github.action_path }}[chatops]"
-
-    - name: "Write Executive Summary (GitHub Copilot)"
-      if: steps.route.outputs.mode == 'audit' && steps.route.outputs.copilot_summary == 'true'
-      shell: bash
-      env:
-        GITHUB_TOKEN: ${{ inputs.github_token }}
-        REPO360_COMMAND: "audit"
-        OUTPUT_DIR: ${{ inputs.output_dir }}
-        ARTIFACT_NAME: ${{ inputs.artifact_name }}
-        RUN_URL: "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-        COMMENT_ACTOR: ${{ github.actor }}
-        COPILOT_MODEL: ${{ inputs.copilot_model }}
-        SUMMARY_AI_MODE: "copilot"
-        SUMMARY_TARGET: "workflow"
-        SUMMARY_PATH: "${{ runner.temp }}/repo360-summary.md"
-      run: |
-        python -m repo360.chatops.summarize_with_copilot
-        cat "$SUMMARY_PATH" >> "$GITHUB_STEP_SUMMARY"
-
-    - name: "Write Executive Summary (External AI)"
-      if: steps.route.outputs.mode == 'audit' && steps.route.outputs.copilot_summary != 'true' && steps.route.outputs.require_ai == 'yes'
-      shell: bash
-      env:
-        REPO360_COMMAND: "audit"
-        OUTPUT_DIR: ${{ inputs.output_dir }}
-        ARTIFACT_NAME: ${{ inputs.artifact_name }}
-        RUN_URL: "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-        COMMENT_ACTOR: ${{ github.actor }}
-        AI_API_KEY: ${{ inputs.ai_api_key || inputs.gemini_api_key || inputs.openai_api_key || inputs.anthropic_api_key || inputs.llm_api_key }}
-        AI_MODEL: ${{ inputs.ai_model || inputs.llm_model }}
-        AI_PROVIDER: ${{ inputs.llm_provider }}
-        SUMMARY_AI_MODE: "external"
-        SUMMARY_TARGET: "workflow"
-        SUMMARY_PATH: "${{ runner.temp }}/repo360-summary.md"
-      run: |
-        python -m repo360.chatops.summarize_with_copilot
-        cat "$SUMMARY_PATH" >> "$GITHUB_STEP_SUMMARY"

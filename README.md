@@ -13,7 +13,7 @@ Platform governance, compliance, engineering intelligence, FinOps, and Copilot-p
 - **Admin Access:** Required to install the GitHub App and add repository secrets/variables.
 - **GitHub Copilot** *(for ChatOps)*: Enabled on the hub repository/organization (`copilot-requests: write`).
 - **Python 3.10+ & [pipx](https://pypa.github.io/pipx/)** *(for Local CLI only)*.
-- **External AI Key** *(optional, CLI & GitHub Actions)*: Google Gemini, OpenAI, or Anthropic key when enabling AI insights.
+- **External AI Key** *(optional, Local CLI)*: Google Gemini, OpenAI, or Anthropic key when enabling AI insights.
 
 ---
 
@@ -85,8 +85,7 @@ Core audit permissions are **read-only**. Add write permissions only if using `/
 | Method | Use Case |
 | :--- | :--- |
 | **[Method 1: Repo360 ChatOps](#method-1-repo360-chatops-github-copilot--issue-slash-commands)** | Issue slash commands with Copilot |
-| **[Method 2: GitHub Actions](#method-2-github-actions-manual-cicd)** | Manual CI/CD audits |
-| **[Method 3: Local CLI](#method-3-local-cli)** | Ad-hoc local scans & Excel reports |
+| **[Method 2: Local CLI](#method-2-local-cli)** | Ad-hoc local scans & Excel reports |
 
 ### Method 1: Repo360 ChatOps (GitHub Copilot + Issue Slash Commands)
 
@@ -116,7 +115,7 @@ jobs:
         with:
           app_id: ${{ vars.REPO360_APP_ID }}
           private_key: ${{ secrets.REPO360_APP_PRIVATE_KEY }}
-          copilot_model: ${{ vars.COPILOT_MODEL }}
+          copilot_model: ${{ vars.COPILOT_MODEL }} # Optional
 ```
 
 3. Comment on any Issue in that repository (`/admin` requires admin privileges on the target repository or organization):
@@ -129,61 +128,7 @@ jobs:
 
 ---
 
-### Method 2: GitHub Actions (Manual CI/CD)
-
-1. In **Settings &rarr; Secrets and variables &rarr; Actions**, add:
-   - `REPO360_APP_ID` *(Variable)*
-   - `REPO360_APP_PRIVATE_KEY` *(Secret)*
-   - `AI_API_KEY` *(Secret, optional — for BYOK external AI)*
-2. Add `.github/workflows/audit.yml`:
-
-```yaml
-name: "Repo360 Platform Audit"
-
-on:
-  workflow_dispatch:
-
-permissions:
-  contents: read
-  copilot-requests: write
-
-jobs:
-  governance-audit:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: Adithya-Meda/repo360@main
-        with:
-          app_id: ${{ vars.REPO360_APP_ID }}
-          private_key: ${{ secrets.REPO360_APP_PRIVATE_KEY }}
-          features: All
-          ai_mode: Copilot # Or set ai_mode: BYOK with ai_api_key: ${{ secrets.AI_API_KEY }}
-```
-
-> [!TIP]
-> To expose dropdowns in GitHub's **Run workflow** UI (`ai_mode`: `Copilot` / `BYOK` / `None`, and `features`: `All` / `Audit` / `Activity` / `Runners` / `FinOps` / `DORA` / `Bypass`), copy [.github/workflows/audit.yml](.github/workflows/audit.yml).
-
-<details>
-<summary>Action Inputs Reference (with:)</summary>
-
-| Input Key | Description | Default |
-| :--- | :--- | :--- |
-| `app_id`, `private_key` | GitHub App ID and RSA private key | *Required* |
-| `org` | Comma-separated org filter (`""` = all installed orgs) | `""` |
-| `features` | Scope shorthand (`"All"`, `"Audit"`, `"Activity"`, `"Runners"`, `"FinOps"`, `"DORA"`, `"Bypass"`) | `""` |
-| `ai_mode` | AI engine shorthand (`"Copilot"`, `"BYOK"`, `"None"`) | `""` |
-| `collect_audit`, `collect_activity`, `collect_runners`, `collect_finops`, `collect_dora`, `collect_bypass` | Enable individual modules (`"true"` / `"false"`) | `"false"` |
-| `lookback_days` | Lookback window in days (`"1"`-`"400"`) | `"90"` |
-| `include_archived` | Include archived repos (`"true"` / `"false"`) | `"false"` |
-| `workers` | Concurrent worker threads (`"0"`-`"32"`) | `"0"` |
-| `copilot_summary`, `copilot_model` | Post GitHub Copilot Executive Summary to workflow summary (`"true"` / `"false"`) | `"false"` |
-| `require_ai`, `ai_api_key`, `ai_model` | Optional BYOK external AI insights (`"yes"` / `"no"`) | `"no"` |
-| `output_dir`, `upload_artifact`, `artifact_name`, `artifact_retention_days` | Excel output and artifact upload settings | `./repo360-output` / `"true"` |
-
-</details>
-
----
-
-### Method 3: Local CLI
+### Method 2: Local CLI
 
 1. **Install:**
    ```bash
