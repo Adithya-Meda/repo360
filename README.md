@@ -49,7 +49,7 @@ Platform governance, compliance, engineering intelligence, FinOps, and Copilot-p
 
 ## Required GitHub App Permissions
 
-Create a **GitHub App** in your organization or account settings with the permissions below, install it on your target organization(s) or repositories, and save its **App ID** (`REPO360_APP_ID`) and generated **RSA private key `.pem`** (`REPO360_APP_PRIVATE_KEY`) for use during setup.
+Create a **GitHub App** in your organization or account settings with the permissions below, install it on your target organization(s), and save its **App ID** (`REPO360_APP_ID`) and generated **RSA private key `.pem`** (`REPO360_APP_PRIVATE_KEY`) for use during setup.
 
 Core audit permissions are **read-only**. Add write permissions only if using `/go`, `/admin`, or organization ruleset auditing.
 
@@ -121,7 +121,7 @@ jobs:
           copilot_model: ${{ vars.COPILOT_MODEL }}
 ```
 
-3. Comment on any Issue in that repository (available to `OWNER`, `MEMBER`, and `COLLABORATOR`; `/admin` additionally verifies per-target `admin` rights):
+3. Comment on any Issue in that repository (`/admin` requires admin privileges on the target repository or organization):
 
 ```text
 /all --org MyOrg
