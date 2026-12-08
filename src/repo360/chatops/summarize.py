@@ -404,8 +404,8 @@ def _generate_copilot_summary_via_cli(cli_path: str, prompt: str, model: str = "
             ps1_sibling = Path(cli_path).with_suffix(".ps1")
             if ps1_sibling.is_file():
                 cli_path = str(ps1_sibling)
-        env["REPO360_COPILOT_PROMPT"] = single_line_prompt
-        ps_cmd = f"& '{cli_path}' -p $env:REPO360_COPILOT_PROMPT"
+        env["REPO360_COPILOT_PROMPT"] = single_line_prompt.replace('"', "'")
+        ps_cmd = f'& \'{cli_path}\' -p "$env:REPO360_COPILOT_PROMPT"'
         if model.strip():
             ps_cmd += f" --model '{model.strip()}'"
         cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps_cmd]
