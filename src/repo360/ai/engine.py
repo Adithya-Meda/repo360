@@ -1651,7 +1651,8 @@ def init_ai_engine(
 
     active_log = log or logger
     resolved_creds = creds if creds is not None else resolve_runtime_credentials()
-    provider = resolved_creds.get("llm_provider", "gemini")
+    raw_provider = str(resolved_creds.get("llm_provider") or "").strip().lower()
+    provider = raw_provider or "auto"
     ai_model = (resolved_creds.get("llm_model") or "").strip()
     llm_api_key = resolved_creds.get("llm_api_key", "")
 
@@ -1670,6 +1671,11 @@ def init_ai_engine(
     )
     ai_engine.disabled_by_cli = bool(no_ai or enable_ai is False)
 
+    if raw_provider == "copilot":
+        if verify:
+            active_log.info("AI Engine: GitHub Copilot configured for executive summaries.")
+        return ai_engine
+
     if not llm_enabled:
         if require_ai:
             raise RuntimeError("--require-ai was specified but AI engine is disabled or not configured.")
@@ -1686,6 +1692,8 @@ def init_ai_engine(
         else "ANTHROPIC_API_KEY"
         if ai_engine.provider == "anthropic"
         else "GEMINI_API_KEY"
+        if raw_provider == "gemini"
+        else "AI_API_KEY"
     )
 
     if not ai_engine.is_available():

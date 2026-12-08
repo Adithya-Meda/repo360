@@ -1108,4 +1108,25 @@ def test_verify_anthropic_preserves_primary_model_error_over_fallback_404(monkey
     assert "claude-haiku-5-5" not in reason
 
 
+def test_init_ai_engine_generic_key_hint_and_copilot_mode(caplog) -> None:
+    """Verify unconfigured provider uses generic AI_API_KEY hint and copilot avoids Gemini warnings."""
+    from repo360.ai.engine import init_ai_engine
+
+    with caplog.at_level("WARNING"):
+        init_ai_engine(
+            creds={"llm_provider": "", "llm_model": "", "llm_api_key": "", "llm_enabled": True},
+        )
+    assert "AI_API_KEY" in caplog.text
+    assert "GEMINI_API_KEY" not in caplog.text
+
+    caplog.clear()
+    with caplog.at_level("INFO"):
+        eng = init_ai_engine(
+            creds={"llm_provider": "copilot", "llm_model": "", "llm_api_key": "", "llm_enabled": True},
+        )
+    assert eng.provider == "copilot"
+    assert "GitHub Copilot" in caplog.text
+    assert "GEMINI_API_KEY" not in caplog.text
+
+
 

@@ -623,3 +623,36 @@ def test_ctrl_c_exits_silently_with_130_across_all_subcommands(
     captured = capsys.readouterr()
     assert captured.out == ""
     assert captured.err == ""
+
+
+def test_health_cli_reports_online_for_copilot_provider(monkeypatch, capsys) -> None:
+    """Verify repo360 health reports ONLINE (GitHub Copilot) without Gemini offline warnings."""
+    import json
+    from types import SimpleNamespace
+    from repo360 import main as main_mod
+
+    monkeypatch.setattr(sys, "argv", ["repo360", "health"])
+    monkeypatch.setattr(
+        "repo360.credentials.resolve_runtime_credentials",
+        lambda: {
+            "app_id": "6040949",
+            "private_key": "pem",
+            "api_base_url": "https://api.github.com",
+            "llm_provider": "copilot",
+            "llm_model": "",
+            "llm_api_key": "",
+            "llm_enabled": True,
+        },
+    )
+    monkeypatch.setattr(
+        "repo360.auth.github_app_auth.GitHubAppAuth",
+        lambda **kw: SimpleNamespace(discover_installations=lambda: [{"id": 1}]),
+    )
+    monkeypatch.setattr("repo360.chatops.summarize_with_copilot.ensure_copilot_cli", lambda: "copilot")
+    monkeypatch.setitem(sys.modules, "copilot", SimpleNamespace())
+
+    rc = main_mod.main()
+    assert rc == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["status"] == "HEALTHY"
+    assert out["ai_engine"] == "ONLINE (GitHub Copilot)"

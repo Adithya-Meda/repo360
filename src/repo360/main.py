@@ -711,20 +711,40 @@ def _run_health_cli() -> int:
             private_key=private_key,
             api_base_url=creds.get("api_base_url", "https://api.github.com"),
         )
+        provider = str(creds.get("llm_provider") or "").strip().lower()
         with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
             fut_installs = executor.submit(auth.discover_installations)
-            fut_ai = executor.submit(init_ai_engine)
-            installs = fut_installs.result()
-            ai_eng = fut_ai.result()
+            if provider == "copilot":
+                from .chatops.summarize_with_copilot import ensure_copilot_cli
+
+                fut_ai = executor.submit(ensure_copilot_cli)
+                installs = fut_installs.result()
+                copilot_bin = fut_ai.result()
+                try:
+                    import copilot  # type: ignore[import-not-found]  # noqa: F401
+
+                    sdk_ok = True
+                except ImportError:
+                    sdk_ok = False
+                if copilot_bin and sdk_ok:
+                    model_note = f": {creds['llm_model']}" if creds.get("llm_model") else ""
+                    ai_status = f"ONLINE (GitHub Copilot{model_note})"
+                else:
+                    ai_status = "OFFLINE (GitHub Copilot CLI missing)"
+            else:
+                fut_ai = executor.submit(init_ai_engine)
+                installs = fut_installs.result()
+                ai_eng = fut_ai.result()
+                ai_status = (
+                    "ONLINE"
+                    if is_ai_live(ai_eng)
+                    else ("RATE_LIMITED" if ai_eng.is_circuit_active() else "OFFLINE")
+                )
         health_data = {
             "status": "HEALTHY" if installs else "DEGRADED",
             "app_id": app_id,
             "installations_count": len(installs),
-            "ai_engine": (
-                "ONLINE"
-                if is_ai_live(ai_eng)
-                else ("RATE_LIMITED" if ai_eng.is_circuit_active() else "OFFLINE")
-            ),
+            "ai_engine": ai_status,
             **version_meta,
         }
         print(json.dumps(health_data, indent=2))
