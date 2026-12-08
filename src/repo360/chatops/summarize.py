@@ -13,9 +13,9 @@ from typing import Any, Dict, List, Optional
 
 from openpyxl import load_workbook
 
-MAX_SHEETS_PER_FILE = 4
+MAX_SHEETS_PER_FILE = 12
 MAX_ROWS_SUMMARY_SHEET = 50
-MAX_ROWS_DETAIL_SHEET = 25
+MAX_ROWS_DETAIL_SHEET = 30
 MAX_COLS_PER_ROW = 12
 
 PROVIDER_DISPLAY_NAMES: Dict[str, str] = {
@@ -122,6 +122,8 @@ def extract_workbook_digest(
         try:
             sections.append(f"### Workbook: {wb_path.name}")
             for sheet_idx, sheet_name in enumerate(wb.sheetnames[:MAX_SHEETS_PER_FILE]):
+                if sheet_name in ("AI Executive Summary", "AI Recommendations", "AI_Recommendations"):
+                    continue
                 ws = wb[sheet_name]
                 max_rows = MAX_ROWS_SUMMARY_SHEET if sheet_idx == 0 else MAX_ROWS_DETAIL_SHEET
                 rows_preview: List[str] = []
@@ -323,9 +325,10 @@ def _build_summary_prompt(command: str, digest: str, include_schema: bool = Fals
             "scope_repositories": "42",
             "scope_window": "90 days",
             "scope_generated": "07-12-2026 12:00 UTC",
+            "executive_overview": "2-4 sentence overall assessment naming key repos and priorities.",
             "key_metrics": [{"metric": "Repositories Audited", "value": "42"}],
-            "top_risks": [{"severity": "Critical", "finding": "Short finding", "impact": "Short impact"}],
-            "recommended_actions": ["Short concrete action"],
+            "top_risks": [{"severity": "Critical", "finding": "Detailed finding naming affected repos/metrics", "impact": "Operational or security impact"}],
+            "recommended_actions": ["Concrete step-by-step remediation naming target repos/workflows and expected outcome"],
         }
     )
     schema_note = (
@@ -338,14 +341,14 @@ def _build_summary_prompt(command: str, digest: str, include_schema: bool = Fals
         f"A user ran `/{command}` via Repo360.\n"
         f"{schema_note}"
         f"STRICT GROUNDING RULES:\n"
-        f"- Populate `scope_organization` (e.g. `MyOrg`), `scope_repositories` (e.g. `42`), `scope_window` (e.g. `30 days` or empty string if none), and `scope_generated` (timestamp without repeating the word `Generated`).\n"
-        f"- Keep each finding, impact, and recommended action concise (1 short sentence).\n"
+        f"- Analyze ALL sheets present in the digest below (not just the first sheet).\n"
+        f"- Populate `scope_organization`, `scope_repositories`, `scope_window`, `scope_generated`, and `executive_overview` (2-4 sentences).\n"
+        f"- Write 2-3 informative sentences per finding, impact, and recommended action, explicitly naming affected repositories, workflows, or contributors and exact numbers.\n"
         f"- Every number, percentage, repository name, actor name, and sheet name MUST come verbatim from the digest below.\n"
         f"- Do NOT estimate, calculate unprinted counts, or invent facts not present in the digest.\n"
-        f"- Do NOT use emojis.\n"
-        f"- Do NOT state that AI insights were not enabled.\n\n"
-        f"Below is the extracted digest from the generated Excel report(s):\n\n"
-        f"{digest[:5500]}"
+        f"- Do NOT use emojis or state that AI insights were not enabled.\n\n"
+        f"Below is the extracted digest from ALL sheets of the generated Excel report:\n\n"
+        f"{digest[:5600]}"
     )
 
 
@@ -617,6 +620,11 @@ def _write_summary_to_workbooks(
 
             curr_row = 4
             if parsed:
+                overview = str(parsed.get("executive_overview") or "").strip()
+                if overview:
+                    curr_row = section_title(ws, curr_row, "Executive Overview")
+                    curr_row = write_table(ws, curr_row, ("Section", "Summary"), [["Overall Assessment", overview]]) + 2
+
                 metrics = [
                     [str(item.get("metric", "")), _coerce_num(item.get("value", ""))]
                     for item in (parsed.get("key_metrics") or [])
