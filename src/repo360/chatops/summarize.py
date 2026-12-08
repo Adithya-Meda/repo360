@@ -84,15 +84,29 @@ SUMMARY_RESPONSE_SCHEMA: Dict[str, Any] = {
 }
 
 
-def extract_workbook_digest(output_dir: Path) -> str:
-    """Extract a bounded, clean plain-text digest from the latest generated .xlsx report."""
+def _find_target_workbooks(output_dir: Path, command: str = "") -> List[Path]:
+    """Return the latest non-lock .xlsx workbook in output_dir matching the current command."""
     workbooks = [p for p in sorted(output_dir.glob("*.xlsx")) if not p.name.startswith("~$")]
+    if command:
+        cmd_lower = command.strip().lower()
+        matching = [
+            p for p in workbooks
+            if f"_{cmd_lower}_" in p.name.lower() or p.stem.lower() == f"repo360_{cmd_lower}"
+        ]
+        workbooks = matching
     if not workbooks:
+        return []
+    return [max(workbooks, key=lambda p: p.stat().st_mtime)]
+
+
+def extract_workbook_digest(output_dir: Path, command: str = "") -> str:
+    """Extract a bounded, clean plain-text digest from the latest generated .xlsx report."""
+    target_workbooks = _find_target_workbooks(output_dir, command=command)
+    if not target_workbooks:
         return "No .xlsx workbooks were generated in the output directory."
 
-    latest_wb = max(workbooks, key=lambda p: p.stat().st_mtime)
     sections: List[str] = []
-    for wb_path in [latest_wb]:
+    for wb_path in target_workbooks:
         try:
             wb = load_workbook(wb_path, read_only=True, data_only=True)
         except Exception as exc:  # noqa: BLE001
@@ -720,8 +734,10 @@ def run_cli_copilot_summary(command: str, output_dir: Path, model: str = "") -> 
     if not ensure_copilot_cli():
         return None
 
-    digest = extract_workbook_digest(output_dir)
-    workbooks = [p for p in sorted(output_dir.glob("*.xlsx")) if not p.name.startswith("~$")]
+    workbooks = _find_target_workbooks(output_dir, command=command)
+    if not workbooks:
+        return None
+    digest = extract_workbook_digest(output_dir, command=command)
     print("Generating AI Executive Summary via GitHub Copilot...")
     try:
         ai_raw = asyncio.run(generate_copilot_summary(command, digest, model))
@@ -733,13 +749,9 @@ def run_cli_copilot_summary(command: str, output_dir: Path, model: str = "") -> 
         return None
 
     ai_label = format_ai_engine_label("copilot", model)
-    _write_summary_to_workbooks(
-        [max(workbooks, key=lambda p: p.stat().st_mtime)] if workbooks else [],
-        ai_raw,
-        ai_label,
-    )
+    _write_summary_to_workbooks(workbooks, ai_raw, ai_label)
     print(f"\033[92m\033[1m[SUCCESS] AI Executive Summary completed ({ai_label}).\033[0m")
-    return workbooks[-1] if workbooks else None
+    return workbooks[-1]
 
 
 def run_cli_external_ai_summary(command: str, output_dir: Path) -> Optional[Path]:
@@ -751,8 +763,10 @@ def run_cli_external_ai_summary(command: str, output_dir: Path) -> Optional[Path
     model = str(creds.get("llm_model") or "").strip()
     api_key = str(creds.get("llm_api_key") or "").strip()
 
-    digest = extract_workbook_digest(output_dir)
-    workbooks = [p for p in sorted(output_dir.glob("*.xlsx")) if not p.name.startswith("~$")]
+    workbooks = _find_target_workbooks(output_dir, command=command)
+    if not workbooks:
+        return None
+    digest = extract_workbook_digest(output_dir, command=command)
     provider_display = format_ai_engine_label(provider)
     print(f"Generating AI Executive Summary via {provider_display}...")
     try:
@@ -767,13 +781,9 @@ def run_cli_external_ai_summary(command: str, output_dir: Path) -> Optional[Path
         print(f"[WARN] External AI Executive Summary skipped ({exc}).")
         return None
 
-    _write_summary_to_workbooks(
-        [max(workbooks, key=lambda p: p.stat().st_mtime)] if workbooks else [],
-        ai_raw,
-        ai_engine_label,
-    )
+    _write_summary_to_workbooks(workbooks, ai_raw, ai_engine_label)
     print(f"\033[92m\033[1m[SUCCESS] AI Executive Summary completed ({ai_engine_label}).\033[0m")
-    return workbooks[-1] if workbooks else None
+    return workbooks[-1]
 
 
 def main() -> int:
