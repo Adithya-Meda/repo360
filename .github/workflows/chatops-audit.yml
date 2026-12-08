@@ -24,4 +24,4 @@ jobs:
         with:
           app_id: ${{ vars.REPO360_APP_ID }}
           private_key: ${{ secrets.REPO360_APP_PRIVATE_KEY }}
-          copilot_model: ${{ vars.COPILOT_MODEL }}
+          copilot_model: ${{ vars.COPILOT_MODEL }} # Optional (uses Copilot default if omitted)
