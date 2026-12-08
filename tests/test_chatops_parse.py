@@ -51,3 +51,27 @@ def test_parse_admin_command() -> None:
     assert parsed.command == "admin"
     assert "retention --repo Adithya-Meda/repo360-chatops --days 14 --dry-run" == parsed.comment_rest
     assert all(val == "false" for val in parsed.flags.values())
+
+
+def test_parse_natural_language_orgs_window_and_archived() -> None:
+    p1 = parse_comment("/activity for OrgAlpha and OrgBeta last 30 days include archived")
+    assert p1.triggered is True
+    assert p1.org == "OrgAlpha,OrgBeta"
+    assert p1.lookback_days == "30"
+    assert p1.include_archived is True
+
+    p2 = parse_comment("/dora across OrgOne, OrgTwo past 2 weeks")
+    assert p2.org == "OrgOne,OrgTwo"
+    assert p2.lookback_days == "14"
+    assert p2.include_archived is False
+
+    p3 = parse_comment("/runners last 3 months")
+    assert p3.org == ""
+    assert p3.lookback_days == "90"
+
+    p4 = parse_comment("/bypass full history for Adithya-Meda")
+    assert p4.org == "Adithya-Meda"
+    assert p4.lookback_days == "0"
+
+    p5 = parse_comment("/all past year")
+    assert p5.lookback_days == "365"

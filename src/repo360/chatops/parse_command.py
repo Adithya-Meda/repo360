@@ -15,6 +15,80 @@ _CMD_RE = re.compile(
     re.IGNORECASE,
 )
 _ORG_FLAG_RE = re.compile(r"(?:^|\s)--org(?:=|\s+)([A-Za-z0-9][A-Za-z0-9,._-]*)(?:\s|$)")
+_LOOKBACK_FLAG_RE = re.compile(r"(?:^|\s)--(?:lookback-days|days)(?:=|\s+)(\d+)(?:\s|$)", re.IGNORECASE)
+_ALL_TIME_RE = re.compile(r"\b(?:all[\s-]+time|full\s+history|entire\s+history)\b", re.IGNORECASE)
+_WINDOW_NUM_RE = re.compile(
+    r"(?:\b(?:last|past|over|for|in)\s+)?(\d+)\s*(days?|d|weeks?|w|months?|mo|years?|y)\b",
+    re.IGNORECASE,
+)
+_ONE_UNIT_RE = re.compile(r"\b(?:last|past)\s+(week|month|year)\b", re.IGNORECASE)
+_ARCHIVED_RE = re.compile(r"(?:--include-archived|\b(?:include|including|with)\s+archived\b)", re.IGNORECASE)
+_ORG_NATURAL_RE = re.compile(
+    r"\b(?:for|on|in|across)\s+(?:(?:the\s+)?(?:orgs?|organizations?)\s+)?(.+?)(?=\s+(?:last|past|over|for|all[\s-]+time|full\s+history|entire\s+history|include|including|with|--|\d+\s*(?:days?|d|weeks?|w|months?|mo|years?|y))\b|$)",
+    re.IGNORECASE,
+)
+_NON_ORG_TOKENS = {
+    "the",
+    "all",
+    "org",
+    "orgs",
+    "organization",
+    "organizations",
+    "and",
+    "repos",
+    "repositories",
+    "last",
+    "past",
+    "me",
+    "please",
+}
+
+
+def _extract_lookback_days(text: str) -> str:
+    """Extract lookback window in days ('0' for all-time, '' if unspecified) from natural text."""
+    flag_m = _LOOKBACK_FLAG_RE.search(text)
+    if flag_m:
+        return flag_m.group(1)
+    if _ALL_TIME_RE.search(text):
+        return "0"
+    num_m = _WINDOW_NUM_RE.search(text)
+    if num_m:
+        qty = int(num_m.group(1))
+        unit = num_m.group(2).lower()
+        if unit.startswith("w"):
+            return str(qty * 7)
+        if unit.startswith("m"):
+            return str(qty * 30)
+        if unit.startswith("y"):
+            return str(qty * 365)
+        return str(qty)
+    one_m = _ONE_UNIT_RE.search(text)
+    if one_m:
+        unit = one_m.group(1).lower()
+        return {"week": "7", "month": "30", "year": "365"}.get(unit, "")
+    return ""
+
+
+def _extract_natural_orgs(text: str, default_org: str) -> str:
+    """Extract comma-separated organization names from `--org` or natural phrases."""
+    org_match = _ORG_FLAG_RE.search(text)
+    if org_match:
+        return org_match.group(1).strip(",")
+    nat_m = _ORG_NATURAL_RE.search(text)
+    if nat_m:
+        raw_chunk = nat_m.group(1).strip()
+        # Split on commas or 'and'
+        parts = re.split(r"\s*,\s*|\s+and\s+", raw_chunk, flags=re.IGNORECASE)
+        orgs: list[str] = []
+        for p in parts:
+            tok = p.strip().strip(",")
+            if not tok or tok.lower() in _NON_ORG_TOKENS:
+                continue
+            if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,38}", tok):
+                orgs.append(tok)
+        if orgs:
+            return ",".join(orgs)
+    return default_org.strip()
 
 
 @dataclass(frozen=True)
@@ -27,6 +101,8 @@ class ParsedCommand:
     org: str
     comment_rest: str
     flags: Dict[str, str]
+    lookback_days: str = ""
+    include_archived: bool = False
 
 
 def parse_comment(body: str, default_org: str = "") -> ParsedCommand:
@@ -50,14 +126,18 @@ def parse_comment(body: str, default_org: str = "") -> ParsedCommand:
     extra_lines = "\n".join(lines[1:]).strip()
     comment_rest = f"{rest_first}\n{extra_lines}".strip() if extra_lines else rest_first
 
-    org_match = _ORG_FLAG_RE.search(rest_first)
-    org = org_match.group(1).strip(",") if org_match else default_org.strip()
-
     if cmd in ("go", "admin"):
         mode = cmd
+        org_match = _ORG_FLAG_RE.search(rest_first)
+        org = org_match.group(1).strip(",") if org_match else default_org.strip()
+        lookback_days = ""
+        include_archived = False
         flags = {f"collect_{name}": "false" for name in AUDIT_COMMANDS if name != "all"}
     else:
         mode = "audit"
+        org = _extract_natural_orgs(rest_first, default_org)
+        lookback_days = _extract_lookback_days(rest_first)
+        include_archived = bool(_ARCHIVED_RE.search(rest_first))
         flags = {
             f"collect_{name}": ("true" if (cmd == "all" or cmd == name) else "false")
             for name in AUDIT_COMMANDS
@@ -71,6 +151,8 @@ def parse_comment(body: str, default_org: str = "") -> ParsedCommand:
         org=org,
         comment_rest=comment_rest,
         flags=flags,
+        lookback_days=lookback_days,
+        include_archived=include_archived,
     )
 
 
@@ -81,6 +163,8 @@ def write_github_outputs(parsed: ParsedCommand, output_path: str) -> None:
         f"mode={parsed.mode}",
         f"command={parsed.command}",
         f"org={parsed.org}",
+        f"lookback_days={parsed.lookback_days}",
+        f"include_archived={'true' if parsed.include_archived else 'false'}",
     ]
     for key, val in parsed.flags.items():
         single_lines.append(f"{key}={val}")

@@ -101,6 +101,8 @@ runs:
         REPO360_APP_ID: ${{ inputs.app_id }}
         REPO360_APP_PRIVATE_KEY: ${{ inputs.private_key }}
         INPUT_ORG: ${{ steps.parse.outputs.org }}
+        INPUT_LOOKBACK_DAYS: ${{ steps.parse.outputs.lookback_days }}
+        INPUT_INCLUDE_ARCHIVED: ${{ steps.parse.outputs.include_archived }}
         INPUT_OUTPUT_DIR: ${{ inputs.output_dir }}
         INPUT_COLLECT_AUDIT: ${{ steps.parse.outputs.collect_audit }}
         INPUT_COLLECT_ACTIVITY: ${{ steps.parse.outputs.collect_activity }}
@@ -113,13 +115,20 @@ runs:
         if [ -n "$INPUT_ORG" ]; then
           COMMON_ARGS+=(--org "$INPUT_ORG")
         fi
+        if [ "$INPUT_INCLUDE_ARCHIVED" = "true" ]; then
+          COMMON_ARGS+=(--include-archived)
+        fi
+        LOOKBACK_ARGS=("${COMMON_ARGS[@]}")
+        if [ -n "$INPUT_LOOKBACK_DAYS" ]; then
+          LOOKBACK_ARGS+=(--lookback-days "$INPUT_LOOKBACK_DAYS")
+        fi
 
         [ "$INPUT_COLLECT_AUDIT" = "true" ] && repo360 audit "${COMMON_ARGS[@]}"
-        [ "$INPUT_COLLECT_ACTIVITY" = "true" ] && repo360 activity "${COMMON_ARGS[@]}"
-        [ "$INPUT_COLLECT_RUNNERS" = "true" ] && repo360 runners "${COMMON_ARGS[@]}"
+        [ "$INPUT_COLLECT_ACTIVITY" = "true" ] && repo360 activity "${LOOKBACK_ARGS[@]}"
+        [ "$INPUT_COLLECT_RUNNERS" = "true" ] && repo360 runners "${LOOKBACK_ARGS[@]}"
         [ "$INPUT_COLLECT_FINOPS" = "true" ] && repo360 finops "${COMMON_ARGS[@]}"
-        [ "$INPUT_COLLECT_DORA" = "true" ] && repo360 dora "${COMMON_ARGS[@]}"
-        [ "$INPUT_COLLECT_BYPASS" = "true" ] && repo360 bypass "${COMMON_ARGS[@]}"
+        [ "$INPUT_COLLECT_DORA" = "true" ] && repo360 dora "${LOOKBACK_ARGS[@]}"
+        [ "$INPUT_COLLECT_BYPASS" = "true" ] && repo360 bypass "${LOOKBACK_ARGS[@]}"
         true
 
     - name: "Generate Copilot Executive Summary"
