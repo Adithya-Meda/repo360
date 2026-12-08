@@ -748,6 +748,29 @@ def _run_interruptible_command(fn: Callable[[], int]) -> int:
         return 1
 
 
+def _run_scan_with_copilot(command: str, runner: Callable[[], int]) -> int:
+    """Run a scan subcommand and optionally generate a local Copilot Executive Summary."""
+    use_copilot = "--copilot-summary" in sys.argv
+    output_dir = "./repo360-output"
+    copilot_model = ""
+    if use_copilot:
+        pre = argparse.ArgumentParser(add_help=False)
+        pre.add_argument("--output-dir", default="./repo360-output")
+        pre.add_argument("--copilot-model", default="")
+        known, _ = pre.parse_known_args(sys.argv[1:])
+        output_dir = known.output_dir or "./repo360-output"
+        copilot_model = known.copilot_model or ""
+
+    exit_code = _run_interruptible_command(runner)
+    if exit_code == 0 and use_copilot:
+        from pathlib import Path
+
+        from .chatops.summarize_with_copilot import run_cli_copilot_summary
+
+        run_cli_copilot_summary(command=command, output_dir=Path(output_dir), model=copilot_model)
+    return exit_code
+
+
 def main() -> int:
     """CLI entrypoint with strict one-command-per-function routing.
 
@@ -771,7 +794,7 @@ def main() -> int:
 
         if subcmd == "audit":
             sys.argv.pop(1)
-            return _run_interruptible_command(_run_cli)
+            return _run_scan_with_copilot("audit", _run_cli)
 
         if subcmd == "setup":
             sys.argv.pop(1)
@@ -781,27 +804,27 @@ def main() -> int:
         if subcmd == "activity":
             sys.argv.pop(1)
             from .activity.cli import run_activity_cli
-            return _run_interruptible_command(run_activity_cli)
+            return _run_scan_with_copilot("activity", run_activity_cli)
 
         if subcmd == "runners":
             sys.argv.pop(1)
             from .runners.cli import run_runners_cli
-            return _run_interruptible_command(run_runners_cli)
+            return _run_scan_with_copilot("runners", run_runners_cli)
 
         if subcmd == "finops":
             sys.argv.pop(1)
             from .finops.cli import run_finops_cli
-            return _run_interruptible_command(run_finops_cli)
+            return _run_scan_with_copilot("finops", run_finops_cli)
 
         if subcmd == "dora":
             sys.argv.pop(1)
             from .dora.cli import run_dora_cli
-            return _run_interruptible_command(run_dora_cli)
+            return _run_scan_with_copilot("dora", run_dora_cli)
 
         if subcmd == "bypass":
             sys.argv.pop(1)
             from .bypass.cli import run_bypass_cli
-            return _run_interruptible_command(run_bypass_cli)
+            return _run_scan_with_copilot("bypass", run_bypass_cli)
 
         if subcmd == "upgrade":
             sys.argv.pop(1)

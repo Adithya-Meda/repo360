@@ -76,3 +76,14 @@ def add_common_scan_arguments(
         parser,
         help_text=f"AI {ai_subject}: yes or no (default: no; skips AI suggestions).",
     )
+    parser.add_argument(
+        "--copilot-summary",
+        action="store_true",
+        help="Generate a GitHub Copilot Executive Summary from the generated .xlsx report.",
+    )
+    parser.add_argument(
+        "--copilot-model",
+        default="",
+        metavar="MODEL",
+        help="Optional GitHub Copilot model ID for --copilot-summary.",
+    )

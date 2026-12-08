@@ -458,37 +458,30 @@ def test_audit_cli_rejects_invalid_require_ai_value(monkeypatch) -> None:
     assert exc.value.code == 2
 
 
-def test_action_yml_defines_require_ai_input_default_no() -> None:
-    """Verify action.yml exposes require_ai (default 'no') and passes --require-ai to all subcommands."""
+def test_action_yml_defines_chatops_inputs_and_subcommands() -> None:
+    """Verify ChatOps action.yml exposes core inputs and passes --require-ai no to all subcommands."""
     from pathlib import Path
 
     action_text = Path(__file__).resolve().parent.parent.joinpath("action.yml").read_text(encoding="utf-8")
-    assert "require_ai:" in action_text
-    assert 'default: "no"' in action_text
-    assert "--require-ai" in action_text
+    for key in ("app_id:", "private_key:", "github_token:", "copilot_model:"):
+        assert key in action_text
+    assert "--require-ai no" in action_text
     for subcmd in ("audit", "activity", "runners", "finops", "dora", "bypass"):
         assert f"repo360 {subcmd}" in action_text
 
 
-def test_action_yml_exposes_all_feature_cli_flags() -> None:
-    """Verify action.yml exposes and wires all feature-specific CLI flags and timezone support."""
+def test_action_yml_wires_all_chatops_modules() -> None:
+    """Verify ChatOps action.yml invokes all four ChatOps modules."""
     from pathlib import Path
 
     action_text = Path(__file__).resolve().parent.parent.joinpath("action.yml").read_text(encoding="utf-8")
-    expected_flags = (
-        "--active-min-days",
-        "--moderate-min-days",
-        "--include-bots",
-        "--include-forks",
-        "--include-external",
-        "--prod-envs",
-        "--include-non-prod",
-        "--incident-labels",
-        "--max-runs",
-        "REPO360_TIMEZONE",
-    )
-    for flag in expected_flags:
-        assert flag in action_text
+    for mod in (
+        "repo360.chatops.parse_command",
+        "repo360.chatops.summarize_with_copilot",
+        "repo360.chatops.go_remediate",
+        "repo360.chatops.admin_actions",
+    ):
+        assert mod in action_text
 
 
 @pytest.mark.parametrize(

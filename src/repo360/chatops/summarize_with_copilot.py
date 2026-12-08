@@ -7,7 +7,7 @@ import json
 import os
 import sys
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from openpyxl import load_workbook
 
@@ -150,11 +150,12 @@ def render_structured_markdown(
         if part
     ]
     meta_line = "  |  ".join(meta_parts)
-    footer_line = (
-        f"**Artifact:** `{artifact_name}` *(available under Workflow Artifacts)*"
-        if summary_target == "workflow"
-        else f"**Download Full `.xlsx` Artifact:** [{artifact_name}]({run_url})"
-    )
+    if summary_target == "cli":
+        footer_line = f"**Workbooks:** {len(workbooks)} file(s) in `{workbooks[0].parent}`" if workbooks else ""
+    elif summary_target == "workflow":
+        footer_line = f"**Artifact:** `{artifact_name}` *(available under Workflow Artifacts)*"
+    else:
+        footer_line = f"**Download Full `.xlsx` Artifact:** [{artifact_name}]({run_url})"
 
     cleaned = raw_ai_output.strip()
     if cleaned.startswith("```"):
@@ -227,15 +228,16 @@ def render_structured_markdown(
             lines.append(f"{idx}. {_escape_md_cell(act)}")
         lines.append("")
 
-    lines.extend(
-        [
-            "---",
-            "### 📎 Generated Workbooks",
-            file_list,
-            "",
-            footer_line,
-        ]
-    )
+    if run_url or footer_line:
+        lines.extend(
+            [
+                "---",
+                "### 📎 Generated Workbooks",
+                file_list,
+            ]
+        )
+        if footer_line:
+            lines.extend(["", footer_line])
     return "\n".join(lines).strip() + "\n"
 
 
@@ -392,6 +394,41 @@ def build_deterministic_summary_json(digest: str) -> str:
             ],
         }
     )
+
+
+def run_cli_copilot_summary(command: str, output_dir: Path, model: str = "") -> Optional[Path]:
+    """Generate and print a Copilot Executive Summary for a local CLI scan."""
+    try:
+        import copilot  # type: ignore[import-not-found]  # noqa: F401
+    except ImportError:
+        print(
+            "[WARN] --copilot-summary requires github-copilot-sdk. "
+            "Install with: pipx inject repo360 github-copilot-sdk (and ensure @github/copilot CLI is installed)."
+        )
+        return None
+
+    digest = extract_workbook_digest(output_dir)
+    workbooks = sorted(output_dir.glob("*.xlsx"))
+    ai_raw = asyncio.run(generate_copilot_summary(command, digest, model))
+    if not ai_raw:
+        print("[WARN] GitHub Copilot returned an empty summary.")
+        return None
+
+    markdown = render_structured_markdown(
+        command=command,
+        raw_ai_output=ai_raw,
+        workbooks=workbooks,
+        run_url="",
+        artifact_name="",
+        actor="",
+        ai_engine=format_ai_engine_label("copilot", model),
+        summary_target="cli",
+    )
+    summary_file = output_dir / f"repo360_{command}_summary.md"
+    summary_file.write_text(markdown, encoding="utf-8")
+    print(f"\n{markdown}")
+    print(f"Saved Copilot Executive Summary: {summary_file}")
+    return summary_file
 
 
 def main() -> int:

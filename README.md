@@ -142,6 +142,7 @@ jobs:
    ```bash
    repo360 audit
    repo360 dora --org OrgAlpha,OrgBeta
+   repo360 audit --copilot-summary # Optional GitHub Copilot Executive Summary
    repo360 audit --require-ai yes # Optional external AI insights
    ```
 

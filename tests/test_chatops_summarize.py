@@ -1,7 +1,10 @@
 """Unit tests for grounded workbook digest extraction and structured Markdown rendering."""
 
 import json
+import sys
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
 
 from openpyxl import Workbook, load_workbook
 
@@ -10,6 +13,7 @@ from repo360.chatops.summarize_with_copilot import (
     extract_workbook_digest,
     format_ai_engine_label,
     render_structured_markdown,
+    run_cli_copilot_summary,
     sanitize_workbooks_for_chatops,
 )
 
@@ -138,3 +142,30 @@ def test_sanitize_workbooks_for_chatops_removes_ai_artifacts(tmp_path: Path) -> 
         assert det_headers == ["Repository", "Status"]
     finally:
         updated.close()
+
+
+def test_run_cli_copilot_summary_writes_markdown_file(tmp_path: Path) -> None:
+    xlsx_path = tmp_path / "repo360_audit.xlsx"
+    wb = Workbook()
+    wb.active.append(["Repositories Audited", 5])
+    wb.save(xlsx_path)
+
+    payload = {
+        "scope_organization": "MyOrg",
+        "scope_repositories": "5",
+        "scope_window": "30 days",
+        "scope_generated": "08-12-2026 12:00 UTC",
+        "key_metrics": [{"metric": "Repositories Audited", "value": "5"}],
+        "top_risks": [],
+        "recommended_actions": ["Enable CODEOWNERS."],
+    }
+    with (
+        patch.dict(sys.modules, {"copilot": SimpleNamespace()}),
+        patch("repo360.chatops.summarize_with_copilot.generate_copilot_summary", new=AsyncMock(return_value=json.dumps(payload))),
+    ):
+        out_md = run_cli_copilot_summary("audit", tmp_path, model="gpt-4.1")
+
+    assert out_md == tmp_path / "repo360_audit_summary.md"
+    text = out_md.read_text(encoding="utf-8")
+    assert "**AI Engine:** GitHub Copilot (`gpt-4.1`)" in text
+    assert "**Workbooks:** 1 file(s)" in text
