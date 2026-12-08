@@ -19,7 +19,7 @@ from ..activity.reporter import (
     write_table,
 )
 from ..common.concurrency import AI_NOT_ENABLED_LABEL, AI_NOT_ENABLED_MESSAGE, is_ai_disabled
-from ..common.ai_sheet import AI_DISCLAIMER_NOTE, render_ai_recommendations_sheet
+from ..common.ai_sheet import render_ai_recommendations_sheet
 from ..common.text import pluralize
 from .models import (
     DORA_DEPLOYMENT_HEADERS,
@@ -296,29 +296,11 @@ def write_dora_workbook(
                 _apply_cell_badge(summary, curr_row + 1, org_last_row, col_idx, DORA_TIER_STYLES)
     curr_row = org_last_row + 2
 
-    ai_summary_rows = [
+    [
         [r[0], r[1], r[2], r[14]]
         for r in repo_rows
         if len(r) > 14 and r[3] > 0 and r[14] not in ("-", "", AI_NOT_ENABLED_LABEL, AI_NOT_ENABLED_MESSAGE)
     ]
-    if ai_summary_rows:
-        curr_row = section_title(summary, curr_row, "AI Strategic Delivery Flow Recommendations")
-        ai_table_headers = ("Organization", "Repository", "DORA Tier", "AI Strategic Flow Diagnostic & Advisory")
-        ai_last_row = write_table(summary, curr_row, ai_table_headers, ai_summary_rows[:25])
-        _apply_cell_badge(summary, curr_row + 1, ai_last_row, 3, DORA_TIER_STYLES)
-        curr_row = ai_last_row + 1
-    summary.cell(
-        curr_row,
-        1,
-        "See dedicated 'AI Recommendations' sheet for actionable delivery velocity, stability, and pipeline optimization advisories.",
-    )
-    summary.cell(curr_row, 1).font = Font(name="Calibri", size=9, bold=True, color=NAVY)
-    curr_row += 1
-    summary.cell(curr_row, 1, AI_DISCLAIMER_NOTE)
-    summary.cell(curr_row, 1).font = Font(name="Calibri", size=9, italic=True, color="595959")
-    summary.row_dimensions[curr_row].height = 20
-    curr_row += 2
-
     env_scope = (
         "All environments & branches (--include-non-prod)"
         if cfg.include_non_prod

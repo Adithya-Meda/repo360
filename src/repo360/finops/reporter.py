@@ -18,8 +18,7 @@ from ..activity.reporter import (
     write_empty_table,
     write_table,
 )
-from ..common.concurrency import AI_NOT_ENABLED_MESSAGE, is_ai_disabled
-from ..common.ai_sheet import AI_DISCLAIMER_NOTE, render_ai_recommendations_sheet
+from ..common.ai_sheet import render_ai_recommendations_sheet
 from .models import (
     FINOPS_ARTIFACT_HEADERS,
     FINOPS_BILLING_HEADERS,
@@ -246,24 +245,6 @@ def write_finops_workbook(
                 ])
 
     curr_row = write_table(summary, 4, ("Metric", "Fleet Aggregate"), kpis) + 2
-
-    if is_ai_disabled(ai_engine):
-        curr_row = section_title(summary, curr_row, "AI Cost & Storage Advisory (AI Not Enabled)")
-        summary.cell(curr_row, 1, AI_NOT_ENABLED_MESSAGE)
-        summary.cell(curr_row, 1).font = Font(name="Calibri", size=10, italic=True, color="595959")
-        summary.row_dimensions[curr_row].height = 24
-        curr_row += 1
-    summary.cell(
-        curr_row,
-        1,
-        "See dedicated 'AI Recommendations' sheet for actionable artifact retention, cache cleanup, and storage cost advisories.",
-    )
-    summary.cell(curr_row, 1).font = Font(name="Calibri", size=9, bold=True, color=NAVY)
-    curr_row += 1
-    summary.cell(curr_row, 1, AI_DISCLAIMER_NOTE)
-    summary.cell(curr_row, 1).font = Font(name="Calibri", size=9, italic=True, color="595959")
-    summary.row_dimensions[curr_row].height = 20
-    curr_row += 2
 
     curr_row = section_title(summary, curr_row, "Organization Storage & Optimization Overview")
     curr_row = write_table(summary, curr_row, FINOPS_ORG_HEADERS, org_rows, bar_col=9) + 2

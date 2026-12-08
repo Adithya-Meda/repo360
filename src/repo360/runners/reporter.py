@@ -14,13 +14,12 @@ from ..activity.reporter import (
     NAVY,
     autofit,
     finalize_sheet,
-    safe_cell,
     section_title,
     write_empty_table,
     write_table,
 )
-from ..common.concurrency import AI_NOT_ENABLED_MESSAGE, is_ai_disabled, is_ai_live
-from ..common.ai_sheet import AI_DISCLAIMER_NOTE, render_ai_recommendations_sheet
+from ..common.concurrency import is_ai_disabled, is_ai_live
+from ..common.ai_sheet import render_ai_recommendations_sheet
 from ..common.text import pluralize
 from .models import ORG_RUNNER_HEADERS, RUNNER_HEADERS, RUNNER_JOB_HEADERS, RunnersConfig
 
@@ -235,11 +234,9 @@ def write_runners_workbook(
     p95_queue_wait_s = float(p95_queue_wait_raw) if isinstance(p95_queue_wait_raw, (int, float)) else 0.0
 
     if is_ai_disabled(ai_engine):
-        advisory_title = "AI Fleet Advisory & Autoscaling Guidance (AI Not Enabled)"
-        advisory_text = AI_NOT_ENABLED_MESSAGE
+        pass
     elif is_ai_live(ai_engine):
-        advisory_title = "AI Fleet Advisory & Autoscaling Guidance"
-        advisory_text = ai_engine.generate_runner_fleet_advisory(
+        ai_engine.generate_runner_fleet_advisory(
             total_runners=total_runners,
             availability_pct=availability_pct,
             busy_count=busy_count,
@@ -249,8 +246,7 @@ def write_runners_workbook(
             ephemeral_count=ephemeral_count,
         )
     else:
-        advisory_title = "Fleet Advisory & Autoscaling Guidance (Deterministic Policy)"
-        advisory_text = (
+        (
             ai_engine.generate_runner_fleet_advisory(
                 total_runners=total_runners,
                 availability_pct=availability_pct,
@@ -304,23 +300,6 @@ def write_runners_workbook(
         ["Unprocessed Items / Errors", len(real_failures)],
     ])
     curr_row = write_table(summary, 4, ("Metric", "Fleet Aggregate"), kpis) + 2
-
-    curr_row = section_title(summary, curr_row, advisory_title)
-    summary.cell(curr_row, 1, safe_cell(advisory_text))
-    summary.cell(curr_row, 1).font = Font(name="Calibri", size=10, italic=True)
-    summary.row_dimensions[curr_row].height = 28
-    curr_row += 1
-    summary.cell(
-        curr_row,
-        1,
-        "See dedicated 'AI Recommendations' sheet for actionable runner capacity, queue SLA, and fleet hygiene advisories.",
-    )
-    summary.cell(curr_row, 1).font = Font(name="Calibri", size=9, bold=True, color=NAVY)
-    curr_row += 1
-    summary.cell(curr_row, 1, AI_DISCLAIMER_NOTE)
-    summary.cell(curr_row, 1).font = Font(name="Calibri", size=9, italic=True, color="595959")
-    summary.row_dimensions[curr_row].height = 20
-    curr_row += 2
 
 
     if real_failures:

@@ -15,8 +15,6 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
 from ..common.concurrency import (
-    AI_DISCLAIMER_NOTE,
-    AI_NOT_ENABLED_MESSAGE,
     is_ai_disabled,
     is_ai_live,
 )
@@ -419,11 +417,9 @@ def write_activity_workbook(
     org_names = ", ".join(str(r[0]) for r in org_rows) if org_rows else "Monitored Fleet"
 
     if is_ai_disabled(ai_engine):
-        advisory_title = "AI Contributor Cadence & Collaboration Summary (AI Not Enabled)"
-        advisory_text = AI_NOT_ENABLED_MESSAGE
+        pass
     elif is_ai_live(ai_engine):
-        advisory_title = "AI Contributor Cadence & Collaboration Summary"
-        advisory_text = ai_engine.generate_activity_insights(
+        ai_engine.generate_activity_insights(
             org_name=org_names,
             total_contributors=len(user_rows),
             active_contributors=active_contributors,
@@ -433,8 +429,7 @@ def write_activity_workbook(
             prs_merged=prs_merged,
         )
     else:
-        advisory_title = "Contributor Cadence & Collaboration Summary (Deterministic Policy)"
-        advisory_text = (
+        (
             ai_engine.generate_activity_insights(
                 org_name=org_names,
                 total_contributors=len(user_rows),
@@ -494,23 +489,6 @@ def write_activity_workbook(
         kpis.append(["Total Issues Tracked", total_issues_count])
     kpis.append(["Unprocessed Items", len(failures)])
     curr_row = write_table(summary, 4, ("Metric", "Value"), kpis) + 2
-
-    curr_row = section_title(summary, curr_row, advisory_title)
-    summary.cell(curr_row, 1, safe_cell(advisory_text))
-    summary.cell(curr_row, 1).font = Font(name="Calibri", size=10, italic=True)
-    summary.row_dimensions[curr_row].height = 28
-    curr_row += 1
-    summary.cell(
-        curr_row,
-        1,
-        "See dedicated 'AI Recommendations' sheet for actionable engineering governance, review velocity, and seat optimization advisories.",
-    )
-    summary.cell(curr_row, 1).font = Font(name="Calibri", size=9, bold=True, color=NAVY)
-    curr_row += 1
-    summary.cell(curr_row, 1, AI_DISCLAIMER_NOTE)
-    summary.cell(curr_row, 1).font = Font(name="Calibri", size=9, italic=True, color="595959")
-    summary.row_dimensions[curr_row].height = 20
-    curr_row += 2
 
     curr_row = section_title(summary, curr_row, "Organization Governance & Activity Overview")
     curr_row = write_table(summary, curr_row, ORG_HEADERS, org_rows, bar_col=len(ORG_HEADERS) - 1) + 2
