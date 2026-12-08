@@ -163,9 +163,6 @@ class ExcelReporter(BaseReporter):
         ws_playbook = wb.create_sheet(title="Fleet_Playbook")
         self._build_fleet_playbook_sheet(ws_playbook, results)
 
-        ws_ai = wb.create_sheet(title="AI_Recommendations")
-        self._build_ai_recommendations_sheet(ws_ai, results, ai_enabled=ai_enabled)
-
         ws_org = wb.create_sheet(title="Org_Admin_Findings")
         self._build_findings_sheet(
             ws_org,
