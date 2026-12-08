@@ -85,7 +85,7 @@ Core audit permissions are **read-only**. Add write permissions only if using `/
 | Method | Use Case |
 | :--- | :--- |
 | **[Method 1: Repo360 ChatOps](#method-1-repo360-chatops-github-copilot--issue-slash-commands)** | Issue slash commands with Copilot |
-| **[Method 2: GitHub Actions](#method-2-github-actions-scheduled--manual-cicd)** | Scheduled or manual CI/CD audits |
+| **[Method 2: GitHub Actions](#method-2-github-actions-manual-cicd)** | Manual CI/CD audits |
 | **[Method 3: Local CLI](#method-3-local-cli)** | Ad-hoc local scans & Excel reports |
 
 ### Method 1: Repo360 ChatOps (GitHub Copilot + Issue Slash Commands)
@@ -129,7 +129,7 @@ jobs:
 
 ---
 
-### Method 2: GitHub Actions (Scheduled / Manual CI/CD)
+### Method 2: GitHub Actions (Manual CI/CD)
 
 1. In **Settings &rarr; Secrets and variables &rarr; Actions**, add:
    - `REPO360_APP_ID` *(Variable)*
