@@ -165,9 +165,12 @@ def test_run_cli_copilot_summary_writes_markdown_file(tmp_path: Path) -> None:
         patch("repo360.chatops.summarize.ensure_copilot_cli", return_value="copilot"),
         patch("repo360.chatops.summarize.generate_copilot_summary", new=AsyncMock(return_value=json.dumps(payload))),
     ):
-        out_md = run_cli_copilot_summary("audit", tmp_path, model="gpt-4.1")
+        out_wb = run_cli_copilot_summary("audit", tmp_path, model="gpt-4.1")
 
-    assert out_md == tmp_path / "repo360_audit_summary.md"
-    text = out_md.read_text(encoding="utf-8")
-    assert "**AI Engine:** GitHub Copilot (`gpt-4.1`)" in text
-    assert "**Workbooks:** 1 file(s)" in text
+    assert out_wb == xlsx_path
+    assert not (tmp_path / "repo360_audit_summary.md").exists()
+    from openpyxl import load_workbook
+
+    wb_after = load_workbook(xlsx_path)
+    assert "AI Executive Summary" in wb_after.sheetnames
+    wb_after.close()

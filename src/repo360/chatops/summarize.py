@@ -472,6 +472,108 @@ def build_deterministic_summary_json(digest: str) -> str:
     )
 
 
+def _write_summary_to_workbooks(
+    workbooks: List[Path],
+    raw_ai_output: str,
+    ai_engine: str,
+) -> List[Path]:
+    """Write the structured AI Executive Summary directly into each generated .xlsx workbook."""
+    from openpyxl.styles import Alignment, Font, PatternFill
+
+    parsed: Optional[Dict[str, Any]] = None
+    cleaned = (raw_ai_output or "").strip()
+    if cleaned.startswith("```"):
+        lines = cleaned.splitlines()
+        if len(lines) >= 3 and lines[-1].strip().startswith("```"):
+            cleaned = "\n".join(lines[1:-1]).strip()
+    try:
+        candidate = json.loads(cleaned)
+        if isinstance(candidate, dict):
+            parsed = candidate
+    except (json.JSONDecodeError, TypeError):
+        parsed = None
+
+    updated: List[Path] = []
+    header_font = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
+    header_fill = PatternFill("solid", fgColor="1F497D")
+    section_font = Font(name="Calibri", size=11, bold=True, color="1F497D")
+    body_font = Font(name="Calibri", size=10)
+    wrap_top = Alignment(vertical="top", wrap_text=True)
+
+    for wb_path in workbooks:
+        if not wb_path.is_file():
+            continue
+        wb = load_workbook(wb_path)
+        try:
+            sheet_name = "AI Executive Summary"
+            if sheet_name in wb.sheetnames:
+                del wb[sheet_name]
+            ws = wb.create_sheet(sheet_name, index=1 if wb.sheetnames else 0)
+            ws.sheet_view.showGridLines = False
+
+            ws.cell(row=1, column=1, value="AI Executive Summary").font = Font(name="Calibri", size=14, bold=True, color="1F497D")
+            ws.cell(row=2, column=1, value="AI Engine").font = section_font
+            ws.cell(row=2, column=2, value=ai_engine).font = body_font
+
+            row_idx = 4
+            if parsed:
+                ws.cell(row=row_idx, column=1, value="Key Metrics").font = section_font
+                row_idx += 1
+                for col, h in enumerate(("Metric", "Value"), start=1):
+                    c = ws.cell(row=row_idx, column=col, value=h)
+                    c.font = header_font
+                    c.fill = header_fill
+                row_idx += 1
+                for item in parsed.get("key_metrics") or []:
+                    ws.cell(row=row_idx, column=1, value=str(item.get("metric", ""))).font = body_font
+                    ws.cell(row=row_idx, column=2, value=str(item.get("value", ""))).font = body_font
+                    row_idx += 1
+
+                row_idx += 1
+                ws.cell(row=row_idx, column=1, value="Top Risks & Findings").font = section_font
+                row_idx += 1
+                for col, h in enumerate(("Severity", "Finding", "Impact"), start=1):
+                    c = ws.cell(row=row_idx, column=col, value=h)
+                    c.font = header_font
+                    c.fill = header_fill
+                row_idx += 1
+                for item in parsed.get("top_risks") or []:
+                    ws.cell(row=row_idx, column=1, value=str(item.get("severity", ""))).font = body_font
+                    c2 = ws.cell(row=row_idx, column=2, value=str(item.get("finding", "")))
+                    c2.font = body_font
+                    c2.alignment = wrap_top
+                    c3 = ws.cell(row=row_idx, column=3, value=str(item.get("impact", "")))
+                    c3.font = body_font
+                    c3.alignment = wrap_top
+                    row_idx += 1
+
+                row_idx += 1
+                ws.cell(row=row_idx, column=1, value="Recommended Remediations").font = section_font
+                row_idx += 1
+                for idx, action in enumerate(parsed.get("recommended_actions") or [], start=1):
+                    ws.cell(row=row_idx, column=1, value=f"{idx}.").font = body_font
+                    c2 = ws.cell(row=row_idx, column=2, value=str(action))
+                    c2.font = body_font
+                    c2.alignment = wrap_top
+                    row_idx += 1
+            else:
+                for line in cleaned.splitlines():
+                    if line.strip():
+                        c = ws.cell(row=row_idx, column=1, value=line.strip())
+                        c.font = body_font
+                        c.alignment = wrap_top
+                        row_idx += 1
+
+            ws.column_dimensions["A"].width = 28
+            ws.column_dimensions["B"].width = 60
+            ws.column_dimensions["C"].width = 50
+            wb.save(wb_path)
+            updated.append(wb_path)
+        finally:
+            wb.close()
+    return updated
+
+
 def run_cli_copilot_summary(command: str, output_dir: Path, model: str = "") -> Optional[Path]:
     """Generate and print a Copilot Executive Summary for a local CLI scan."""
     try:
@@ -498,6 +600,7 @@ def run_cli_copilot_summary(command: str, output_dir: Path, model: str = "") -> 
         print("[WARN] GitHub Copilot returned an empty summary.")
         return None
 
+    ai_label = format_ai_engine_label("copilot", model)
     markdown = render_structured_markdown(
         command=command,
         raw_ai_output=ai_raw,
@@ -505,14 +608,14 @@ def run_cli_copilot_summary(command: str, output_dir: Path, model: str = "") -> 
         run_url="",
         artifact_name="",
         actor="",
-        ai_engine=format_ai_engine_label("copilot", model),
+        ai_engine=ai_label,
         summary_target="cli",
     )
-    summary_file = output_dir / f"repo360_{command}_summary.md"
-    summary_file.write_text(markdown, encoding="utf-8")
+    updated_wbs = _write_summary_to_workbooks(workbooks, ai_raw, ai_label)
     print(f"\n{markdown}")
-    print(f"Saved Copilot Executive Summary: {summary_file}")
-    return summary_file
+    for wb_path in updated_wbs:
+        print(f"Added AI Executive Summary sheet to: {wb_path}")
+    return updated_wbs[0] if updated_wbs else None
 
 
 def run_cli_external_ai_summary(command: str, output_dir: Path) -> Optional[Path]:
@@ -548,11 +651,11 @@ def run_cli_external_ai_summary(command: str, output_dir: Path) -> Optional[Path
         ai_engine=ai_engine_label,
         summary_target="cli",
     )
-    summary_file = output_dir / f"repo360_{command}_summary.md"
-    summary_file.write_text(markdown, encoding="utf-8")
+    updated_wbs = _write_summary_to_workbooks(workbooks, ai_raw, ai_engine_label)
     print(f"\n{markdown}")
-    print(f"Saved External AI Executive Summary: {summary_file}")
-    return summary_file
+    for wb_path in updated_wbs:
+        print(f"Added AI Executive Summary sheet to: {wb_path}")
+    return updated_wbs[0] if updated_wbs else None
 
 
 def main() -> int:
