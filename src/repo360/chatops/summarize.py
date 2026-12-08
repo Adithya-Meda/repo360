@@ -549,7 +549,15 @@ def _write_summary_to_workbooks(
         if isinstance(candidate, dict):
             parsed = candidate
     except (json.JSONDecodeError, TypeError):
-        parsed = None
+        start_brace = cleaned.find("{")
+        end_brace = cleaned.rfind("}")
+        if start_brace != -1 and end_brace > start_brace:
+            try:
+                candidate = json.loads(cleaned[start_brace : end_brace + 1])
+                if isinstance(candidate, dict):
+                    parsed = candidate
+            except (json.JSONDecodeError, TypeError):
+                parsed = None
 
     updated: List[Path] = []
     header_font = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
