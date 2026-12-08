@@ -107,7 +107,7 @@ def test_enrich_workbooks_with_copilot_replaces_placeholder(tmp_path: Path) -> N
     ws_sum = wb.active
     ws_sum.title = "Executive Summary"
     ws_sum.append(["Status", "AI was not enabled for this run. Re-run with '--require-ai yes' to generate AI remediation suggestions."])
-    ws_ai = wb.create_sheet("AI Recommendations", index=1)
+    ws_ai = wb.create_sheet("AI_Recommendations", index=1)
     ws_ai.append(["Priority", "Category", "Scope", "Finding", "Recommended Action", "Expected Impact"])
     ws_ai.append(["Low", "Info", "All", "AI was not enabled for this run.", "", ""])
     wb.save(xlsx_path)
@@ -136,7 +136,7 @@ def test_enrich_workbooks_with_copilot_replaces_placeholder(tmp_path: Path) -> N
     updated = load_workbook(xlsx_path)
     try:
         assert "Top findings populated via GitHub Copilot" in updated["Executive Summary"].cell(1, 2).value
-        assert updated["AI Recommendations"].cell(2, 1).value == "High"
-        assert updated["AI Recommendations"].cell(2, 4).value == "Push protection disabled on 8 repos"
+        assert updated["AI_Recommendations"].cell(2, 1).value == "High"
+        assert updated["AI_Recommendations"].cell(2, 4).value == "Push protection disabled on 8 repos"
     finally:
         updated.close()

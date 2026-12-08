@@ -311,17 +311,19 @@ def enrich_workbooks_with_copilot(workbooks: List[Path], raw_ai_output: str) -> 
             continue
         wb = load_workbook(wb_path)
         try:
-            if "AI Recommendations" in wb.sheetnames:
-                idx = wb.sheetnames.index("AI Recommendations")
-                del wb["AI Recommendations"]
-                render_ai_recommendations_sheet(wb, ai_rows, title="AI Recommendations", index=idx)
+            ai_sheet_titles = ("AI Recommendations", "AI_Recommendations")
+            for ai_title in ai_sheet_titles:
+                if ai_title in wb.sheetnames:
+                    idx = wb.sheetnames.index(ai_title)
+                    del wb[ai_title]
+                    render_ai_recommendations_sheet(wb, ai_rows, title=ai_title, index=idx)
             for ws in wb.worksheets:
-                if ws.title == "AI Recommendations":
+                if ws.title in ai_sheet_titles:
                     continue
                 for row in ws.iter_rows():
                     for cell in row:
                         if isinstance(cell.value, str) and cell.value.startswith("AI was not enabled for this run"):
-                            cell.value = "Top findings populated via GitHub Copilot (see 'AI Recommendations' sheet)."
+                            cell.value = "Top findings populated via GitHub Copilot (see AI Recommendations sheet)."
             wb.save(wb_path)
         finally:
             wb.close()
