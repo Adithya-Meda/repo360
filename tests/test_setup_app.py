@@ -317,6 +317,7 @@ def test_run_manual_setup_interactive_entry_and_template_mode(tmp_path, monkeypa
         str(pem_file),
         "",
         "2",
+        "2",
         "sk-test-key",
         "gpt-4o-mini",
     ])
@@ -404,4 +405,21 @@ def test_setup_cli_accepts_ai_model_flag(monkeypatch) -> None:
     rc = setup_main()
     assert rc == 0
     assert captured_kwargs.get("ai_model") == "gemini-2.5-pro"
+
+
+def test_prompt_ai_configuration_copilot_and_external(monkeypatch) -> None:
+    """Verify _prompt_ai_configuration branches cleanly between Copilot and External LLM."""
+    from repo360.setup_app import _prompt_ai_configuration
+
+    answers = iter(["1", "gpt-4.1"])
+    monkeypatch.setattr("repo360.setup_app.interruptible_input", lambda *_, **__: next(answers))
+    with patch("repo360.chatops.summarize_with_copilot.ensure_copilot_cli", return_value="copilot") as mock_cli:
+        prov, model, key, enabled = _prompt_ai_configuration()
+    assert (prov, model, key, enabled) == ("copilot", "gpt-4.1", "", True)
+    mock_cli.assert_called_once()
+
+    ext_answers = iter(["2", "1", "sk-test", "gemini-2.5-flash"])
+    monkeypatch.setattr("repo360.setup_app.interruptible_input", lambda *_, **__: next(ext_answers))
+    prov, model, key, enabled = _prompt_ai_configuration()
+    assert (prov, model, key, enabled) == ("gemini", "gemini-2.5-flash", "sk-test", True)
 

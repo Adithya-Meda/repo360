@@ -750,24 +750,38 @@ def _run_interruptible_command(fn: Callable[[], int]) -> int:
 
 def _run_scan_with_copilot(command: str, runner: Callable[[], int]) -> int:
     """Run a scan subcommand and optionally generate a local Copilot Executive Summary."""
-    use_copilot = "--copilot-summary" in sys.argv
-    output_dir = "./repo360-output"
-    copilot_model = ""
-    if use_copilot:
-        pre = argparse.ArgumentParser(add_help=False)
-        pre.add_argument("--output-dir", default="./repo360-output")
-        pre.add_argument("--copilot-model", default="")
-        known, _ = pre.parse_known_args(sys.argv[1:])
-        output_dir = known.output_dir or "./repo360-output"
-        copilot_model = known.copilot_model or ""
+    import json
+    from pathlib import Path
+
+    pre = argparse.ArgumentParser(add_help=False)
+    pre.add_argument("--output-dir", default="./repo360-output")
+    pre.add_argument("--copilot-summary", action="store_true")
+    pre.add_argument("--copilot-model", default="")
+    pre.add_argument("--require-ai", nargs="?", const="yes", default="")
+    known, _ = pre.parse_known_args(sys.argv[1:])
+
+    use_copilot = bool(known.copilot_summary)
+    copilot_model = known.copilot_model or ""
+    if not use_copilot and (known.require_ai or "").strip().lower() != "yes":
+        cfg_file = Path.home() / ".repo360" / "config.json"
+        if cfg_file.is_file():
+            try:
+                cfg = json.loads(cfg_file.read_text(encoding="utf-8"))
+                if str(cfg.get("llm_provider") or "").strip().lower() == "copilot":
+                    use_copilot = True
+                    copilot_model = copilot_model or str(cfg.get("llm_model") or "").strip()
+            except (OSError, json.JSONDecodeError):
+                pass
 
     exit_code = _run_interruptible_command(runner)
     if exit_code == 0 and use_copilot:
-        from pathlib import Path
-
         from .chatops.summarize_with_copilot import run_cli_copilot_summary
 
-        run_cli_copilot_summary(command=command, output_dir=Path(output_dir), model=copilot_model)
+        run_cli_copilot_summary(
+            command=command,
+            output_dir=Path(known.output_dir or "./repo360-output"),
+            model=copilot_model,
+        )
     return exit_code
 
 

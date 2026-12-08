@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -322,6 +324,76 @@ def _build_summary_prompt(command: str, digest: str, include_schema: bool = Fals
     )
 
 
+def ensure_copilot_cli() -> Optional[str]:
+    """Ensure the `@github/copilot` npm package CLI is available on PATH or in `~/.repo360/tools`."""
+    existing = shutil.which("copilot")
+    if existing:
+        return existing
+
+    tools_dir = Path.home() / ".repo360" / "tools"
+    bin_dir = tools_dir / "node_modules" / ".bin"
+    candidates = ("copilot.cmd", "copilot.exe", "copilot") if os.name == "nt" else ("copilot",)
+    for name in candidates:
+        local_bin = bin_dir / name
+        if local_bin.is_file():
+            os.environ["PATH"] = f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"
+            return str(local_bin)
+
+    npm_cmd = shutil.which("npm")
+    if not npm_cmd:
+        print(
+            "[WARN] The @github/copilot npm package is required for Copilot summaries. "
+            "Install Node.js (npm) or run: npm install -g @github/copilot"
+        )
+        return None
+
+    tools_dir.mkdir(parents=True, exist_ok=True)
+    print(f"Installing @github/copilot npm package into {tools_dir}...")
+    try:
+        subprocess.run(  # noqa: S603
+            [npm_cmd, "install", "--prefix", str(tools_dir), "@github/copilot", "--no-audit", "--no-fund"],
+            check=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=180,
+        )
+    except (subprocess.SubprocessError, OSError) as exc:
+        print(f"[WARN] Failed to auto-install @github/copilot npm package ({exc}). Run: npm install -g @github/copilot")
+        return None
+
+    for name in candidates:
+        local_bin = bin_dir / name
+        if local_bin.is_file():
+            os.environ["PATH"] = f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"
+            print(f"Installed @github/copilot npm package at {local_bin}.")
+            return str(local_bin)
+    return None
+
+
+def _ensure_github_token_from_gh() -> None:
+    """Populate GITHUB_TOKEN from `gh auth token` if no token env var is set."""
+    if os.environ.get("GITHUB_TOKEN", "").strip() or os.environ.get("GH_TOKEN", "").strip():
+        return
+    gh_cmd = shutil.which("gh")
+    if not gh_cmd:
+        return
+    try:
+        proc = subprocess.run(  # noqa: S603
+            [gh_cmd, "auth", "token"],
+            check=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            timeout=5,
+        )
+        tok = (proc.stdout or "").strip()
+        if tok:
+            os.environ["GITHUB_TOKEN"] = tok
+    except (subprocess.SubprocessError, OSError):
+        pass
+
+
 async def generate_copilot_summary(command: str, digest: str, model: str) -> str:
     """Use github-copilot-sdk (GITHUB_TOKEN + copilot-requests: write) to produce a grounded JSON summary."""
     from copilot import CopilotClient, PermissionHandler  # type: ignore[import-not-found]
@@ -403,8 +475,12 @@ def run_cli_copilot_summary(command: str, output_dir: Path, model: str = "") -> 
     except ImportError:
         print(
             "[WARN] --copilot-summary requires github-copilot-sdk. "
-            "Install with: pipx inject repo360 github-copilot-sdk (and ensure @github/copilot CLI is installed)."
+            "Install with: pip install github-copilot-sdk (and ensure @github/copilot npm package is installed)."
         )
+        return None
+
+    _ensure_github_token_from_gh()
+    if not ensure_copilot_cli():
         return None
 
     digest = extract_workbook_digest(output_dir)

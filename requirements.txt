@@ -7,5 +7,6 @@ urllib3>=2.2.0
 python-dotenv>=1.0.0
 colorama>=0.4.6
 google-genai>=1.0.0
+github-copilot-sdk>=0.1.0
 tzdata>=2024.1; sys_platform == "win32"
 

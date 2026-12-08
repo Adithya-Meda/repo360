@@ -161,6 +161,8 @@ def test_run_cli_copilot_summary_writes_markdown_file(tmp_path: Path) -> None:
     }
     with (
         patch.dict(sys.modules, {"copilot": SimpleNamespace()}),
+        patch("repo360.chatops.summarize_with_copilot._ensure_github_token_from_gh"),
+        patch("repo360.chatops.summarize_with_copilot.ensure_copilot_cli", return_value="copilot"),
         patch("repo360.chatops.summarize_with_copilot.generate_copilot_summary", new=AsyncMock(return_value=json.dumps(payload))),
     ):
         out_md = run_cli_copilot_summary("audit", tmp_path, model="gpt-4.1")

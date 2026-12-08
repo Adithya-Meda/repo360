@@ -798,21 +798,38 @@ def _prompt_domain(default_domain: str = "https://github.com") -> str:
 
 
 def _prompt_ai_configuration(default_model: str = "") -> tuple[str, str, str, bool]:
-    """Prompt interactively for optional AI remediation provider settings."""
+    """Prompt interactively for AI mode (GitHub Copilot, External LLM, or None)."""
     print("\n" + "=" * 65)
-    print("  AI REMEDIATION & GOVERNANCE ADVISORY ENGINE")
+    print("  AI REMEDIATION & EXECUTIVE SUMMARY ENGINE")
     print("=" * 65)
-    print("Select your AI Remediation Provider:")
+    print("Select your AI Mode:")
+    print("  [1] GitHub Copilot (Uses @github/copilot npm package; no API key needed)")
+    print("  [2] External LLM (BYOK: Google Gemini, OpenAI, Anthropic)")
+    print("  [3] None / Disable AI (Deterministic policy checks only)")
+    print("-" * 65)
+
+    mode_choice = interruptible_input("Select AI mode [1-3] (default: 3): ", eof_default="").strip() or "3"
+    if mode_choice == "1":
+        from .chatops.summarize_with_copilot import ensure_copilot_cli
+
+        print("Checking @github/copilot npm package (auto-installed into ~/.repo360/tools if npm is available)...")
+        ensure_copilot_cli()
+        custom_model = interruptible_input(
+            "Enter Copilot model name [Copilot default] (press Enter to skip): ",
+            eof_default="",
+        ).strip()
+        return "copilot", custom_model, "", True
+
+    if mode_choice != "2":
+        return "none", "", "", False
+
+    print("\nSelect your External LLM Provider:")
     print("  [1] Google Gemini")
     print("  [2] OpenAI")
     print("  [3] Anthropic Claude")
-    print("  [4] None / Disable AI (Deterministic policy checks only)")
     print("-" * 65)
 
-    llm_choice = interruptible_input("Select provider [1-4] (default: 4): ", eof_default="").strip() or "4"
-    if llm_choice == "4":
-        return "none", "", "", False
-
+    llm_choice = interruptible_input("Select provider [1-3] (default: 1): ", eof_default="").strip() or "1"
     llm_provider, env_key_name = _LLM_PROVIDER_MAP.get(
         llm_choice, _LLM_PROVIDER_MAP["1"]
     )

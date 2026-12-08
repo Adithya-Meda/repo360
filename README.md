@@ -13,6 +13,7 @@ Platform governance, compliance, engineering intelligence, FinOps, and Copilot-p
 - **Admin Access:** Required to install the GitHub App and add repository secrets/variables.
 - **GitHub Copilot** *(for ChatOps)*: Enabled on the hub repository/organization (`copilot-requests: write`).
 - **Python 3.10+ & [pipx](https://pypa.github.io/pipx/)** *(for Local CLI only)*.
+- **Node.js (`@github/copilot` npm package)** *(for `--copilot-summary` in Local CLI — auto-installed into `~/.repo360/tools` when `npm` is available)*.
 - **External AI Key** *(optional, Local CLI)*: Google Gemini, OpenAI, or Anthropic key when enabling AI insights.
 
 ---
@@ -142,7 +143,7 @@ jobs:
    ```bash
    repo360 audit
    repo360 dora --org OrgAlpha,OrgBeta
-   repo360 audit --copilot-summary # Optional GitHub Copilot Executive Summary
+   repo360 audit --copilot-summary # Optional GitHub Copilot Executive Summary (uses @github/copilot npm package)
    repo360 audit --require-ai yes # Optional external AI insights
    ```
 
