@@ -93,7 +93,6 @@ Core audit permissions are **read-only**. Add write permissions only if using `/
 1. In your hub repository **Settings &rarr; Secrets and variables &rarr; Actions**, add:
    - `REPO360_APP_ID` *(Variable)*
    - `REPO360_APP_PRIVATE_KEY` *(Secret)*
-   - `REPO360_ORG` *(Variable, optional — omit to auto-discover all installed orgs)*
    - `COPILOT_MODEL` *(Variable, optional — uses Copilot default if omitted)*
 2. Add `.github/workflows/chatops.yml`:
 
@@ -117,7 +116,6 @@ jobs:
         with:
           app_id: ${{ vars.REPO360_APP_ID }}
           private_key: ${{ secrets.REPO360_APP_PRIVATE_KEY }}
-          org: ${{ vars.REPO360_ORG }}
           copilot_model: ${{ vars.COPILOT_MODEL }}
 ```
 
@@ -162,7 +160,7 @@ jobs:
 ```
 
 > [!TIP]
-> To expose dropdowns in GitHub's **Run workflow** UI (`ai_mode`: `Copilot` / `BYOK` / `None`, `org`, and `features`: `All` / `Audit` / `Activity` / `Runners` / `FinOps` / `DORA` / `Bypass`), copy [.github/workflows/audit.yml](.github/workflows/audit.yml).
+> To expose dropdowns in GitHub's **Run workflow** UI (`ai_mode`: `Copilot` / `BYOK` / `None`, and `features`: `All` / `Audit` / `Activity` / `Runners` / `FinOps` / `DORA` / `Bypass`), copy [.github/workflows/audit.yml](.github/workflows/audit.yml).
 
 <details>
 <summary>Action Inputs Reference (with:)</summary>

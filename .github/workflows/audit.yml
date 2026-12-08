@@ -11,10 +11,6 @@ on:
           - BYOK
           - None
         default: Copilot
-      org:
-        description: "Organizations (optional)"
-        type: string
-        default: ""
       features:
         description: "Governance & Compliance Scope"
         type: choice
@@ -48,7 +44,6 @@ jobs:
         with:
           app_id: ${{ vars.REPO360_APP_ID }}
           private_key: ${{ secrets.REPO360_APP_PRIVATE_KEY }}
-          org: ${{ inputs.org || vars.REPO360_ORG }}
           artifact_name: repo360-audit-reports
           features: ${{ inputs.features }}
           ai_mode: ${{ inputs.ai_mode }}
