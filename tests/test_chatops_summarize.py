@@ -356,3 +356,34 @@ def test_chatops_all_writes_per_workbook_ai_executive_summary(tmp_path: Path, mo
     finally:
         u1.close()
         u2.close()
+
+
+def test_render_structured_markdown_uses_requested_lookback_or_point_in_time(tmp_path: Path, monkeypatch) -> None:
+    payload = {
+        "scope_organization": "Adithya-Meda",
+        "scope_repositories": "36",
+        "scope_window": "Not reported in the digest.",
+        "scope_generated": "08-12-2026 18:00 UTC",
+        "key_metrics": [{"metric": "Repositories Audited", "value": "36"}],
+        "top_risks": [],
+        "recommended_actions": ["Enable CODEOWNERS."],
+    }
+    monkeypatch.setenv("REPO360_LOOKBACK_DAYS", "45")
+    md_all = render_structured_markdown(
+        command="all",
+        raw_ai_output=json.dumps(payload),
+        workbooks=[tmp_path / "repo360_audit.xlsx"],
+        run_url="https://github.com/org/repo/actions/runs/1",
+        artifact_name="art",
+    )
+    assert "**Window:** 45 days" in md_all
+
+    monkeypatch.delenv("REPO360_LOOKBACK_DAYS", raising=False)
+    md_audit = render_structured_markdown(
+        command="audit",
+        raw_ai_output=json.dumps(payload),
+        workbooks=[tmp_path / "repo360_audit.xlsx"],
+        run_url="https://github.com/org/repo/actions/runs/1",
+        artifact_name="art",
+    )
+    assert "**Window:** Point-in-time snapshot" in md_audit

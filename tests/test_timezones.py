@@ -222,3 +222,12 @@ def test_resolve_reporting_window_ignores_epoch_artifacts():
     assert "15-03-2024" in res
     assert "1970" not in res
 
+
+def test_resolve_reporting_window_all_time_same_day_avoids_1_days():
+    """Verify lookback_days=0 with only today's timestamps avoids '(..., 1 days)'."""
+    since = datetime(1970, 1, 1, tzinfo=timezone.utc)
+    end = datetime(2026, 12, 8, 18, 0, tzinfo=timezone.utc)
+    res = resolve_reporting_window(0, since, end, [datetime(2026, 12, 8, 10, 0, tzinfo=timezone.utc)])
+    assert res.startswith("Full History (All-Time) as of ")
+    assert "1 days" not in res
+

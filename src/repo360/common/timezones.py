@@ -241,6 +241,8 @@ def resolve_reporting_window(
                         earliest_dt = dt_local
 
     if earliest_dt is not None:
-        days_span = max(1, (end_local.date() - earliest_dt.date()).days)
-        return f"Full History ({earliest_dt:{DATE_FMT}} to {end_local:{DATE_FMT}}, {days_span:,} days)"
+        days_span = (end_local.date() - earliest_dt.date()).days
+        if days_span > 0:
+            unit = "day" if days_span == 1 else "days"
+            return f"Full History ({earliest_dt:{DATE_FMT}} to {end_local:{DATE_FMT}}, {days_span:,} {unit})"
     return f"Full History (All-Time) as of {end_local:{DATE_FMT}}"

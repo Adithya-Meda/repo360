@@ -147,8 +147,8 @@ def write_bypass_workbook(
         if len(r) > 5 and r[5] and r[5] not in ("-", "None", "No activity"):
             activity_dates.append(r[5])
     for r in ruleset_rows:
-        if len(r) > 11 and r[11] and r[11] not in ("-", "None", "No activity"):
-            activity_dates.append(r[11])
+        if len(r) > 10 and r[10] and r[10] not in ("-", "None", "No activity"):
+            activity_dates.append(r[10])
     for r in actor_rows:
         if len(r) > 8 and r[8] and r[8] not in ("-", "None", "No activity"):
             activity_dates.append(r[8])

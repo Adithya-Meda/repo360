@@ -324,6 +324,14 @@ def render_structured_markdown(
     org_val = _escape_md_cell(payload.get("scope_organization", ""))
     repos_val = _escape_md_cell(payload.get("scope_repositories", ""))
     win_val = _escape_md_cell(payload.get("scope_window", ""))
+    req_lookback = os.environ.get("REPO360_LOOKBACK_DAYS", "").strip()
+    if not win_val or "not reported" in win_val.lower():
+        if req_lookback == "0":
+            win_val = "Full History (All-Time)"
+        elif req_lookback.isdigit():
+            win_val = f"{req_lookback} days"
+        elif command.strip().lower() in ("audit", "finops"):
+            win_val = "Point-in-time snapshot"
     gen_val = _escape_md_cell(payload.get("scope_generated", ""))
     scope_parts = [
         part
