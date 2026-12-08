@@ -315,16 +315,16 @@ def _build_summary_prompt(command: str, digest: str, include_schema: bool = Fals
     return (
         f"You are a senior DevSecOps & Platform Engineering advisor.\n"
         f"A user ran `/{command}` via Repo360.\n"
-        f"Below is the extracted digest from the generated Excel report(s):\n\n"
-        f"{digest[:14000]}\n"
         f"{schema_note}"
         f"STRICT GROUNDING RULES:\n"
-        f"- Populate `scope_organization` (e.g. `MyOrg`), `scope_repositories` (e.g. `42`), `scope_window` (e.g. `30 days` or `""` if none), and `scope_generated` (timestamp without repeating the word `Generated`).\n"
+        f"- Populate `scope_organization` (e.g. `MyOrg`), `scope_repositories` (e.g. `42`), `scope_window` (e.g. `30 days` or empty string if none), and `scope_generated` (timestamp without repeating the word `Generated`).\n"
         f"- Keep each finding, impact, and recommended action concise (1 short sentence).\n"
-        f"- Every number, percentage, repository name, actor name, and sheet name MUST come verbatim from the digest above.\n"
+        f"- Every number, percentage, repository name, actor name, and sheet name MUST come verbatim from the digest below.\n"
         f"- Do NOT estimate, calculate unprinted counts, or invent facts not present in the digest.\n"
         f"- Do NOT use emojis.\n"
-        f"- Do NOT state that AI insights were not enabled."
+        f"- Do NOT state that AI insights were not enabled.\n\n"
+        f"Below is the extracted digest from the generated Excel report(s):\n\n"
+        f"{digest[:5500]}"
     )
 
 
