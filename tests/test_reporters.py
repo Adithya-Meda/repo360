@@ -35,20 +35,18 @@ def test_excel_reporter_generation(mock_results: list) -> None:
 
         wb = openpyxl.load_workbook(saved_path)
         expected_sheets = {
-            "Executive_Summary",
+            "Executive Summary",
             "Fleet_Playbook",
-            "AI_Recommendations",
             "Org_Admin_Findings",
             "Repo_Admin_Findings",
             "Contributor_Findings",
         }
         assert expected_sheets.issubset(set(wb.sheetnames))
 
-        ws_summary = wb["Executive_Summary"]
-        assert ws_summary["B2"].value == "Repo360 Platform Governance & Intelligence Summary"
-        metric_labels = [ws_summary.cell(row=r, column=2).value for r in range(5, 15)]
+        ws_summary = wb["Executive Summary"]
+        assert ws_summary["A1"].value == "Repo360 Platform Governance & Intelligence Summary"
+        metric_labels = [ws_summary.cell(row=r, column=1).value for r in range(5, 13)]
         assert "Audit Execution Timestamp" in metric_labels
-        assert "AI-Tailored Remediations Synthesized" in metric_labels
 
         ws_playbook = wb["Fleet_Playbook"]
         playbook_headers = [cell.value for cell in ws_playbook[1]]
@@ -59,19 +57,7 @@ def test_excel_reporter_generation(mock_results: list) -> None:
         assert "Canonical Recommended Configuration / Code" in playbook_headers
         assert ws_playbook.max_row >= 2
 
-        ws_ai = wb["AI_Recommendations"]
-        ai_headers = [cell.value for cell in ws_ai[1]]
-        assert "Repository" in ai_headers
-        assert "Detected Tech Stack" in ai_headers
-        assert "AI Model Engine" in ai_headers
-        assert "Recommendation Source" in ai_headers
-        assert "AI-Synthesized Remediation Code / Config" in ai_headers
-        assert "Target Configuration File" in ai_headers
-        assert "CLI Remediation Command" not in ai_headers
-
-        assert ws_ai.max_row >= 2
-        row2_values = [cell.value for cell in ws_ai[2]]
-        assert any("payment-gateway" in str(v) for v in row2_values)
+        assert "AI_Recommendations" not in wb.sheetnames
 
         ws_contrib = wb["Contributor_Findings"]
         contrib_headers = [cell.value for cell in ws_contrib[1]]

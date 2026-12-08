@@ -234,6 +234,50 @@ SEVERITY_ICONS: Dict[str, str] = {
 }
 
 
+def _extract_json_dict(raw_text: str) -> Optional[Dict[str, Any]]:
+    """Extract the structured summary JSON object even if CLI tool logs precede or follow it."""
+    text = (raw_text or "").strip()
+    if not text:
+        return None
+
+    cleaned = text
+    if cleaned.startswith("```"):
+        lines = cleaned.splitlines()
+        if len(lines) >= 3 and lines[-1].strip().startswith("```"):
+            cleaned = "\n".join(lines[1:-1]).strip()
+
+    try:
+        direct = json.loads(cleaned)
+        if isinstance(direct, dict):
+            return direct
+    except (json.JSONDecodeError, TypeError):
+        pass
+
+    decoder = json.JSONDecoder()
+    candidates: List[Dict[str, Any]] = []
+    idx = 0
+    while idx < len(text):
+        brace_pos = text.find("{", idx)
+        if brace_pos == -1:
+            break
+        try:
+            obj, end_pos = decoder.raw_decode(text, brace_pos)
+            if isinstance(obj, dict):
+                candidates.append(obj)
+            idx = max(end_pos, brace_pos + 1)
+        except json.JSONDecodeError:
+            idx = brace_pos + 1
+
+    if not candidates:
+        return None
+
+    expected_keys = {"scope_organization", "executive_overview", "key_metrics", "top_risks", "recommended_actions"}
+    for cand in reversed(candidates):
+        if expected_keys & set(cand.keys()):
+            return cand
+    return candidates[-1]
+
+
 def render_structured_markdown(
     command: str,
     raw_ai_output: str,
@@ -262,15 +306,8 @@ def render_structured_markdown(
     else:
         footer_line = f"**Download Full `.xlsx` Artifact:** [{artifact_name}]({run_url})"
 
-    cleaned = raw_ai_output.strip()
-    if cleaned.startswith("```"):
-        cleaned = cleaned.strip("`")
-        if cleaned.lower().startswith("json"):
-            cleaned = cleaned[4:].strip()
-
-    try:
-        payload = json.loads(cleaned)
-    except json.JSONDecodeError:
+    payload = _extract_json_dict(raw_ai_output)
+    if payload is None:
         meta_block = f"{meta_line}\n\n" if meta_line else ""
         fallback_rendered = (
             f"## 📊 Repo360 `/{command}` — Executive Summary\n\n"
@@ -674,26 +711,8 @@ def _write_summary_to_workbooks(
         write_table,
     )
 
-    parsed: Optional[Dict[str, Any]] = None
     cleaned = redact_secrets((raw_ai_output or "").strip())
-    if cleaned.startswith("```"):
-        lines = cleaned.splitlines()
-        if len(lines) >= 3 and lines[-1].strip().startswith("```"):
-            cleaned = "\n".join(lines[1:-1]).strip()
-    try:
-        candidate = json.loads(cleaned)
-        if isinstance(candidate, dict):
-            parsed = candidate
-    except (json.JSONDecodeError, TypeError):
-        start_brace = cleaned.find("{")
-        end_brace = cleaned.rfind("}")
-        if start_brace != -1 and end_brace > start_brace:
-            try:
-                candidate = json.loads(cleaned[start_brace : end_brace + 1])
-                if isinstance(candidate, dict):
-                    parsed = candidate
-            except (json.JSONDecodeError, TypeError):
-                parsed = None
+    parsed = _extract_json_dict(cleaned)
 
     def _coerce_num(val: Any) -> Any:
         s = str(val).strip()
@@ -951,35 +970,53 @@ def main() -> int:
     else:
         workbooks = all_workbooks
 
-    if ai_mode == "external":
-        ai_api_key = os.environ.get("AI_API_KEY", "").strip()
-        ai_model = os.environ.get("AI_MODEL", "").strip()
-        ai_provider = os.environ.get("AI_PROVIDER", "auto").strip()
+    def _summarize_one(cmd_name: str, cmd_digest: str) -> Tuple[str, str]:
+        if ai_mode == "external":
+            ai_api_key = os.environ.get("AI_API_KEY", "").strip()
+            ai_model = os.environ.get("AI_MODEL", "").strip()
+            ai_provider = os.environ.get("AI_PROVIDER", "auto").strip()
+            try:
+                return generate_external_ai_summary(
+                    command=cmd_name,
+                    digest=cmd_digest,
+                    api_key=ai_api_key,
+                    model=ai_model,
+                    provider=ai_provider,
+                )
+            except Exception as exc:  # noqa: BLE001
+                print(f"::warning::External AI summary unavailable ({exc}); using deterministic summary.")
+                base_label = format_ai_engine_label(ai_provider or "auto", ai_model)
+                return build_deterministic_summary_json(cmd_digest), f"{base_label} *(rate-limited / deterministic fallback)*"
+
         try:
-            ai_raw, ai_engine = generate_external_ai_summary(
-                command=command,
-                digest=digest,
-                api_key=ai_api_key,
-                model=ai_model,
-                provider=ai_provider,
-            )
-        except Exception as exc:  # noqa: BLE001
-            print(f"::warning::External AI summary unavailable ({exc}); using deterministic summary.")
-            ai_raw = build_deterministic_summary_json(digest)
-            base_label = format_ai_engine_label(ai_provider or "auto", ai_model)
-            ai_engine = f"{base_label} *(rate-limited / deterministic fallback)*"
-    else:
-        try:
-            ai_raw = asyncio.run(generate_copilot_summary(command, digest, copilot_model))
-            if not ai_raw:
+            raw_out = asyncio.run(generate_copilot_summary(cmd_name, cmd_digest, copilot_model))
+            if not raw_out:
                 raise RuntimeError("GitHub Copilot returned an empty summary.")
-            ai_engine = format_ai_engine_label("copilot", copilot_model)
+            return raw_out, format_ai_engine_label("copilot", copilot_model)
         except Exception as exc:  # noqa: BLE001
             print(f"::warning::GitHub Copilot summary unavailable ({exc}); using deterministic summary.")
-            ai_raw = build_deterministic_summary_json(digest)
-            ai_engine = format_ai_engine_label("none")
+            return build_deterministic_summary_json(cmd_digest), format_ai_engine_label("none")
 
-    _write_summary_to_workbooks(workbooks, ai_raw, ai_engine)
+    def _infer_workbook_command(wb_path: Path) -> str:
+        stem = wb_path.stem.lower()
+        for known_cmd in ("audit", "activity", "runners", "finops", "dora", "bypass"):
+            if f"_{known_cmd}_" in stem or stem == f"repo360_{known_cmd}":
+                return known_cmd
+        return command
+
+    if command.strip().lower() == "all" and len(workbooks) > 1:
+        ai_raw = ""
+        ai_engine = ""
+        for wb_path in workbooks:
+            wb_cmd = _infer_workbook_command(wb_path)
+            wb_digest = extract_workbook_digest(output_dir, command=wb_cmd, target_workbook=wb_path)
+            wb_raw, wb_engine = _summarize_one(wb_cmd, wb_digest)
+            _write_summary_to_workbooks([wb_path], wb_raw, wb_engine)
+            if wb_cmd == "audit" or not ai_raw:
+                ai_raw, ai_engine = wb_raw, wb_engine
+    else:
+        ai_raw, ai_engine = _summarize_one(command, digest)
+        _write_summary_to_workbooks(workbooks, ai_raw, ai_engine)
     markdown = render_structured_markdown(
         command=command,
         raw_ai_output=ai_raw,

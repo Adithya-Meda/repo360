@@ -151,7 +151,7 @@ class ExcelReporter(BaseReporter):
         wb = Workbook()
 
         ws_summary = wb.active
-        ws_summary.title = "Executive_Summary"
+        ws_summary.title = "Executive Summary"
         self._build_summary_sheet(
             ws_summary,
             results,
@@ -195,16 +195,14 @@ class ExcelReporter(BaseReporter):
         model_name: str = "",
         ai_enabled: Optional[bool] = None,
     ) -> None:
-        ws.views.sheetView[0].showGridLines = True
-        ws["B2"] = "Repo360 Platform Governance & Intelligence Summary"
-        ws["B2"].font = self.font_title
+        del executive_summary, model_name, ai_enabled
+        from ..activity.reporter import NAVY, autofit, section_title, write_table
 
         total = len(results)
         passed = sum(1 for r in results if r.status == CheckStatus.PASS)
         warned = sum(1 for r in results if r.status == CheckStatus.WARN)
         failed = sum(1 for r in results if r.status == CheckStatus.FAIL)
         skipped = sum(1 for r in results if r.status == CheckStatus.SKIPPED)
-        ai_count = 0 if ai_enabled is False else sum(1 for r in results if self.is_ai_result(r))
 
         effective = total - skipped
         if effective > 0:
@@ -214,39 +212,30 @@ class ExcelReporter(BaseReporter):
         else:
             compliance_str = "N/A (All Skipped)"
 
-        metrics = [
-            ("Audit Execution Timestamp", self.get_local_timestamp()),
-            ("Total Findings Evaluated", total),
-            ("Passed Checks (PASS)", passed),
-            ("Warning Risks (WARN)", warned),
-            ("Failed Checks (FAIL)", failed),
-            ("Skipped / Not Applicable", skipped),
-            ("Overall Compliance Score", compliance_str),
-            ("AI-Tailored Remediations Synthesized", ai_count),
-        ]
-
-        headers_overview = ["Audit Metric", "Value"]
-        for col_idx, h in enumerate(headers_overview, start=2):
-            cell = ws.cell(row=5, column=col_idx, value=h)
-            cell.font = self.font_header
-            cell.fill = self.fill_header
-            cell.alignment = Alignment(horizontal="left", vertical="center")
-
-        for row_idx, (metric, val) in enumerate(metrics, start=6):
-            c1 = ws.cell(row=row_idx, column=2, value=metric)
-            c2 = ws.cell(row=row_idx, column=3, value=val)
-            c1.font = self.font_data
-            c2.font = self.font_bold
-            c1.border = self.border_cell
-            c2.border = self.border_cell
-            c2.alignment = Alignment(horizontal="right", vertical="center")
-
-            if metric == "AI-Tailored Remediations Synthesized" and ai_count > 0:
-                c2.fill = self.fill_ai_badge
-                c2.font = self.font_ai_badge
-
         org_metrics = self.build_organization_metrics(results)
-        org_headers = [
+        total_repos = sum(o["repo_count"] for o in org_metrics)
+
+        ws["A1"] = "Repo360 Platform Governance & Intelligence Summary"
+        ws["A1"].font = Font(bold=True, size=16, color=NAVY)
+        ws["A2"] = (
+            f"Generated: {self.get_local_timestamp()} | "
+            f"Organizations: {len(org_metrics)} | Repositories: {total_repos}"
+        )
+        ws["A2"].font = Font(italic=True, size=10, color="595959")
+
+        kpis = [
+            ["Audit Execution Timestamp", self.get_local_timestamp()],
+            ["Total Findings Evaluated", total],
+            ["Passed Checks (PASS)", passed],
+            ["Warning Risks (WARN)", warned],
+            ["Failed Checks (FAIL)", failed],
+            ["Skipped / Not Applicable", skipped],
+            ["Overall Compliance Score", compliance_str],
+        ]
+        curr_row = write_table(ws, 4, ("Metric", "Fleet Aggregate"), kpis) + 2
+
+        curr_row = section_title(ws, curr_row, "Organization Governance & Compliance Overview")
+        org_headers = (
             "Organization Name",
             "Repositories Audited",
             "Total Checks",
@@ -256,173 +245,61 @@ class ExcelReporter(BaseReporter):
             "Critical / High Risks",
             "Org Compliance Score",
             "Posture Status",
-        ]
-
-        for col_idx, h in enumerate(org_headers, start=5):
-            cell = ws.cell(row=5, column=col_idx, value=h)
-            cell.font = self.font_header
-            cell.fill = self.fill_header
-            cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
-
-        org_start_row = 6
-        for r_offset, org_info in enumerate(org_metrics):
-            row_idx = org_start_row + r_offset
+        )
+        org_rows: List[List[Any]] = []
+        for org_info in org_metrics:
             score_display = (
                 "N/A"
                 if org_info["status"] == "NOT EVALUATED"
                 else f"{org_info['compliance_score']:.1f}%"
             )
-            row_vals = [
-                org_info["org_name"],
-                org_info["repo_count"],
-                org_info["total"],
-                org_info["passed"],
-                org_info["failed"],
-                org_info["warned"],
-                org_info["critical_high"],
-                score_display,
-                org_info["status"],
-            ]
-            for col_idx, val in enumerate(row_vals, start=5):
-                cell = ws.cell(row=row_idx, column=col_idx, value=self.sanitize_spreadsheet_value(val))
-                cell.font = self.font_data
-                cell.border = self.border_cell
-                cell.alignment = Alignment(horizontal="center", vertical="center")
-
-                if col_idx == 5:
-                    cell.alignment = Alignment(horizontal="left", vertical="center")
-                    cell.font = self.font_bold
-                elif col_idx == 8:
-                    cell.fill = self.fill_pass
-                    cell.font = self.font_bold
-                elif col_idx == 9 and org_info["failed"] > 0:
-                    cell.fill = self.fill_fail
-                    cell.font = self.font_bold
-                elif col_idx == 10 and org_info["warned"] > 0:
-                    cell.fill = self.fill_warn
-                    cell.font = self.font_bold
-                elif col_idx == 12:
-                    if org_info["status"] == "NOT EVALUATED":
-                        cell.fill = self.fill_warn
-                    else:
-                        score_val = org_info["compliance_score"]
-                        cell.fill = self.fill_pass if score_val >= 80 else (self.fill_warn if score_val >= 50 else self.fill_fail)
-                    cell.font = self.font_bold
-                elif col_idx == 13:
-                    if org_info["status"] == "COMPLIANT":
-                        cell.fill = self.fill_pass
-                    elif org_info["status"] in ("REVIEW NEEDED", "NOT EVALUATED"):
-                        cell.fill = self.fill_warn
-                    else:
-                        cell.fill = self.fill_fail
-                    cell.font = self.font_bold
-
-        org_end_row = max(13, org_start_row + len(org_metrics))
-
-        is_det_summary = model_name == "Deterministic Policy Engine"
-        if ai_enabled is False and not executive_summary:
-            narrative_title = "AI Executive Risk & Governance Narrative (AI Not Enabled)"
-            narrative_text = AI_NOT_ENABLED_MESSAGE
-            narrative_banner_row = org_end_row + 2
-
-            header_cell = ws.cell(
-                row=narrative_banner_row,
-                column=2,
-                value=narrative_title,
+            org_rows.append(
+                [
+                    self.sanitize_spreadsheet_value(org_info["org_name"]),
+                    org_info["repo_count"],
+                    org_info["total"],
+                    org_info["passed"],
+                    org_info["failed"],
+                    org_info["warned"],
+                    org_info["critical_high"],
+                    score_display,
+                    org_info["status"],
+                ]
             )
-            header_cell.font = self.font_header
-            header_cell.fill = self.fill_ai_header
-            header_cell.alignment = Alignment(horizontal="left", vertical="center")
-            ws.merge_cells(f"B{narrative_banner_row}:M{narrative_banner_row}")
-            ws.row_dimensions[narrative_banner_row].height = 26
-            for c in range(2, 14):
-                ws.cell(row=narrative_banner_row, column=c).fill = self.fill_ai_header
-                ws.cell(row=narrative_banner_row, column=c).border = self.border_cell
+        org_header_row = curr_row
+        curr_row = write_table(ws, curr_row, org_headers, org_rows) + 2
 
-            narrative_start_row = narrative_banner_row + 1
-            narrative_end_row = narrative_start_row + 1
-            c_narrative = ws.cell(
-                row=narrative_start_row,
-                column=2,
-                value=self.sanitize_spreadsheet_value(narrative_text),
-            )
-            c_narrative.font = self.font_italic
-            c_narrative.alignment = Alignment(wrap_text=True, vertical="center")
-            ws.merge_cells(f"B{narrative_start_row}:M{narrative_end_row}")
-            for r in range(narrative_start_row, narrative_end_row + 1):
-                ws.row_dimensions[r].height = 20
-                for c in range(2, 14):
-                    ws.cell(row=r, column=c).border = self.border_cell
-            notice_row = narrative_end_row + 2
-        elif executive_summary:
-            if is_det_summary:
-                narrative_title = "Executive Risk & Governance Narrative (Deterministic Policy Summary)"
+        for offset, org_info in enumerate(org_metrics):
+            r_idx = org_header_row + 1 + offset
+            ws.cell(row=r_idx, column=1).font = self.font_bold
+            ws.cell(row=r_idx, column=4).fill = self.fill_pass
+            ws.cell(row=r_idx, column=4).font = self.font_bold
+            if org_info["failed"] > 0:
+                ws.cell(row=r_idx, column=5).fill = self.fill_fail
+                ws.cell(row=r_idx, column=5).font = self.font_bold
+            if org_info["warned"] > 0:
+                ws.cell(row=r_idx, column=6).fill = self.fill_warn
+                ws.cell(row=r_idx, column=6).font = self.font_bold
+            score_cell = ws.cell(row=r_idx, column=8)
+            if org_info["status"] == "NOT EVALUATED":
+                score_cell.fill = self.fill_warn
             else:
-                active_model = model_name or self.infer_ai_model(results, "Configured LLM")
-                narrative_title = f"AI Executive Risk & Governance Narrative (Synthesized via {active_model})"
-            narrative_banner_row = org_end_row + 2
+                score_val = org_info["compliance_score"]
+                score_cell.fill = (
+                    self.fill_pass if score_val >= 80 else (self.fill_warn if score_val >= 50 else self.fill_fail)
+                )
+            score_cell.font = self.font_bold
+            status_cell = ws.cell(row=r_idx, column=9)
+            if org_info["status"] == "COMPLIANT":
+                status_cell.fill = self.fill_pass
+            elif org_info["status"] in ("REVIEW NEEDED", "NOT EVALUATED"):
+                status_cell.fill = self.fill_warn
+            else:
+                status_cell.fill = self.fill_fail
+            status_cell.font = self.font_bold
 
-            header_cell = ws.cell(
-                row=narrative_banner_row,
-                column=2,
-                value=narrative_title,
-            )
-            header_cell.font = self.font_header
-            header_cell.fill = self.fill_ai_header
-            header_cell.alignment = Alignment(horizontal="left", vertical="center")
-            ws.merge_cells(f"B{narrative_banner_row}:M{narrative_banner_row}")
-            ws.row_dimensions[narrative_banner_row].height = 26
-            for c in range(2, 14):
-                ws.cell(row=narrative_banner_row, column=c).fill = self.fill_ai_header
-                ws.cell(row=narrative_banner_row, column=c).border = self.border_cell
-
-            lines = executive_summary.splitlines()
-            visual_lines = 0
-            for l in lines:
-                l_str = l.strip()
-                if not l_str:
-                    visual_lines += 1
-                else:
-                    visual_lines += max(1, (len(l_str) + 125) // 126)
-
-            needed_rows = max(12, visual_lines + 2)
-            narrative_start_row = narrative_banner_row + 1
-            narrative_end_row = narrative_start_row + needed_rows - 1
-
-            c_narrative = ws.cell(
-                row=narrative_start_row,
-                column=2,
-                value=self.sanitize_spreadsheet_value(executive_summary),
-            )
-            c_narrative.font = self.font_data
-            c_narrative.alignment = Alignment(wrap_text=True, vertical="top")
-            ws.merge_cells(f"B{narrative_start_row}:M{narrative_end_row}")
-
-            for r in range(narrative_start_row, narrative_end_row + 1):
-                ws.row_dimensions[r].height = 18
-                for c in range(2, 14):
-                    ws.cell(row=r, column=c).border = self.border_cell
-
-            notice_row = narrative_end_row + 2
-        else:
-            notice_row = org_end_row + 2
-
-        if ai_enabled is not False and (ai_count > 0 or (executive_summary and not is_det_summary)):
-            c_notice = ws.cell(
-                row=notice_row,
-                column=2,
-                value=AI_DISCLAIMER_NOTE,
-            )
-            c_notice.font = self.font_italic
-            c_notice.alignment = Alignment(wrap_text=True, vertical="center")
-            ws.merge_cells(f"B{notice_row}:M{notice_row}")
-            ws.row_dimensions[notice_row].height = 24
-
-        self._auto_adjust_columns(ws, col_max_widths={2: 36, 3: 18, 5: 26, 13: 24})
-
-        for col_char in ("D", "E", "F", "G", "H", "I", "J", "K", "L", "M"):
-            if ws.column_dimensions[col_char].width < 14:
-                ws.column_dimensions[col_char].width = 14
+        autofit(ws, skip_rows=2)
+        ws.sheet_view.showGridLines = False
 
     def _build_fleet_playbook_sheet(self, ws, results: List[CheckResult]) -> None:
         """Build consolidated fleet-wide playbook grouping common remediations across repositories."""

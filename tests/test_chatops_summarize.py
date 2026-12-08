@@ -255,3 +255,104 @@ def test_chatops_main_falls_back_to_deterministic_without_failing(tmp_path: Path
         assert "Deterministic (No AI)" in str(updated["AI Executive Summary"]["A2"].value)
     finally:
         updated.close()
+
+
+def test_write_summary_ignores_copilot_cli_tool_logs(tmp_path: Path) -> None:
+    """Verify tool-call logs before JSON do not break parsing into 'Insight 1..10'."""
+    from repo360.chatops.summarize import _write_summary_to_workbooks
+
+    xlsx_path = tmp_path / "repo360_audit.xlsx"
+    wb = Workbook()
+    wb.active.append(["Repositories Audited", 36])
+    wb.save(xlsx_path)
+
+    noisy_stdout = (
+        "• Read AppData\\Local\\Temp\\tmp123\\repo360_digest.txt\n"
+        "$ Shell Read full high-level and fleet digest lines\n"
+        "$p='C:\\Users\\adith\\AppData\\Local\\Temp\\tmp123\\repo360_digest.txt'; $l=Get-Content $p; $l[30]\n"
+        '{"scope_organization":"Adithya-Meda","scope_repositories":"36","scope_window":"30 days",'
+        '"scope_generated":"08-12-2026 19:13 IST","executive_overview":"36 repos audited.",'
+        '"key_metrics":[{"metric":"Repositories Audited","value":"36"}],'
+        '"top_risks":[{"severity":"High","finding":"Missing CODEOWNERS","impact":"35 repos"}],'
+        '"recommended_actions":["Add CODEOWNERS."]}\n'
+    )
+    _write_summary_to_workbooks([xlsx_path], noisy_stdout, "GitHub Copilot")
+
+    updated = load_workbook(xlsx_path)
+    try:
+        ws = updated["AI Executive Summary"]
+        all_vals = "\n".join(str(c.value) for row in ws.iter_rows() for c in row if c.value is not None)
+        assert "Insight 1" not in all_vals
+        assert "Shell Read" not in all_vals
+        assert "Key Metrics" in all_vals
+        assert "Repositories Audited" in all_vals
+        assert "Missing CODEOWNERS" in all_vals
+        assert "Add CODEOWNERS." in all_vals
+    finally:
+        updated.close()
+
+
+def test_chatops_all_writes_per_workbook_ai_executive_summary(tmp_path: Path, monkeypatch) -> None:
+    """Verify /all generates a tailored AI Executive Summary for each workbook, not just the latest."""
+    from repo360.chatops.summarize import main as summarize_main
+
+    wb_audit_path = tmp_path / "repo360_audit_20261208.xlsx"
+    wb1 = Workbook()
+    wb1.active.title = "Executive Summary"
+    wb1.active.append(["Audit Metric", "Value"])
+    wb1.active.append(["Total Findings Evaluated", 437])
+    wb1.save(wb_audit_path)
+
+    wb_bypass_path = tmp_path / "repo360_bypass_20261208.xlsx"
+    wb2 = Workbook()
+    wb2.active.title = "Executive Summary"
+    wb2.active.append(["Metric", "Fleet Aggregate"])
+    wb2.active.append(["Total Bypass Incidents", 367])
+    wb2.save(wb_bypass_path)
+
+    summary_md = tmp_path / "summary.md"
+    monkeypatch.setenv("REPO360_COMMAND", "all")
+    monkeypatch.setenv("OUTPUT_DIR", str(tmp_path))
+    monkeypatch.setenv("SUMMARY_PATH", str(summary_md))
+    monkeypatch.setenv("SUMMARY_AI_MODE", "copilot")
+
+    async def fake_copilot(cmd: str, digest: str, model: str) -> str:
+        del model
+        if cmd == "audit" or "437" in digest:
+            return json.dumps({
+                "scope_organization": "Adithya-Meda",
+                "scope_repositories": "36",
+                "scope_window": "30 days",
+                "scope_generated": "now",
+                "executive_overview": "Audit summary only.",
+                "key_metrics": [{"metric": "Total Findings Evaluated", "value": "437"}],
+                "top_risks": [],
+                "recommended_actions": ["Fix audit gaps."],
+            })
+        return json.dumps({
+            "scope_organization": "Adithya-Meda",
+            "scope_repositories": "36",
+            "scope_window": "30 days",
+            "scope_generated": "now",
+            "executive_overview": "Bypass summary only.",
+            "key_metrics": [{"metric": "Total Bypass Incidents", "value": "367"}],
+            "top_risks": [],
+            "recommended_actions": ["Review bypasses."],
+        })
+
+    with patch("repo360.chatops.summarize.generate_copilot_summary", new=AsyncMock(side_effect=fake_copilot)):
+        rc = summarize_main()
+
+    assert rc == 0
+    u1 = load_workbook(wb_audit_path)
+    u2 = load_workbook(wb_bypass_path)
+    try:
+        vals1 = "\n".join(str(c.value) for row in u1["AI Executive Summary"].iter_rows() for c in row if c.value is not None)
+        vals2 = "\n".join(str(c.value) for row in u2["AI Executive Summary"].iter_rows() for c in row if c.value is not None)
+        assert "Audit summary only." in vals1
+        assert "Bypass summary only." not in vals1
+        assert "Bypass summary only." in vals2
+        assert "Audit summary only." not in vals2
+    finally:
+        u1.close()
+        u2.close()
