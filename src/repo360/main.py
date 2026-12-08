@@ -771,29 +771,22 @@ def _run_interruptible_command(fn: Callable[[], int]) -> int:
 
 
 def _run_scan_with_copilot(command: str, runner: Callable[[], int]) -> int:
-    """Run a scan subcommand and optionally generate a local Copilot Executive Summary."""
-    import json
+    """Run a scan subcommand and automatically generate an AI Executive Summary if configured."""
     from pathlib import Path
+    from .credentials import resolve_runtime_credentials
 
     pre = argparse.ArgumentParser(add_help=False)
     pre.add_argument("--output-dir", default="./repo360-output")
-    pre.add_argument("--copilot-summary", action="store_true")
-    pre.add_argument("--copilot-model", default="")
-    pre.add_argument("--external-ai", "--require-ai", dest="external_ai", nargs="?", const="yes", default="")
     known, _ = pre.parse_known_args(sys.argv[1:])
 
-    use_copilot = bool(known.copilot_summary)
-    copilot_model = known.copilot_model or ""
-    if not use_copilot and (known.external_ai or "").strip().lower() != "yes":
-        cfg_file = Path.home() / ".repo360" / "config.json"
-        if cfg_file.is_file():
-            try:
-                cfg = json.loads(cfg_file.read_text(encoding="utf-8"))
-                if str(cfg.get("llm_provider") or "").strip().lower() == "copilot":
-                    use_copilot = True
-                    copilot_model = copilot_model or str(cfg.get("llm_model") or "").strip()
-            except (OSError, json.JSONDecodeError):
-                pass
+    creds = resolve_runtime_credentials()
+    provider = str(creds.get("llm_provider") or "").strip().lower()
+    model = str(creds.get("llm_model") or "").strip()
+    api_key = str(creds.get("llm_api_key") or "").strip()
+    llm_enabled = bool(creds.get("llm_enabled", True))
+
+    use_copilot = llm_enabled and provider == "copilot"
+    use_external_ai = llm_enabled and not use_copilot and bool(api_key and model)
 
     prev_copilot_env = os.environ.get("REPO360_COPILOT_SUMMARY_ACTIVE")
     if use_copilot:
@@ -811,9 +804,9 @@ def _run_scan_with_copilot(command: str, runner: Callable[[], int]) -> int:
         run_cli_copilot_summary(
             command=command,
             output_dir=Path(known.output_dir or "./repo360-output"),
-            model=copilot_model,
+            model=model,
         )
-    elif exit_code == 0 and (known.external_ai or "").strip().lower() == "yes":
+    elif exit_code == 0 and use_external_ai:
         from .chatops.summarize import run_cli_external_ai_summary
 
         run_cli_external_ai_summary(

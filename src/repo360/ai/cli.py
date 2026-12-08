@@ -48,6 +48,6 @@ def resolve_ai_cli_flag(
     args: argparse.Namespace,
     parser: Optional[argparse.ArgumentParser] = None,
 ) -> bool:
-    """Resolve effective external AI enablement from parsed '--external-ai' (or '--require-ai') CLI option."""
-    del parser
-    return bool(getattr(args, "external_ai", getattr(args, "require_ai", False)))
+    """AI is enabled by default when configured via 'repo360 setup' or environment variables."""
+    del args, parser
+    return True

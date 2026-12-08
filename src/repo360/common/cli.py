@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 from typing import Callable, Optional
 
-from ..ai import add_ai_cli_arguments
+from ..ai import add_ai_cli_arguments  # noqa: F401
 
 
 class Repo360HelpFormatter(argparse.RawDescriptionHelpFormatter):
@@ -89,19 +89,4 @@ def add_common_scan_arguments(
         default=0,
         metavar="N",
         help="Worker threads (0=auto, 1-32; default: 0).",
-    )
-    add_ai_cli_arguments(
-        parser,
-        help_text=f"External AI {ai_subject}: yes or no (default: no).",
-    )
-    parser.add_argument(
-        "--copilot-summary",
-        action="store_true",
-        help="Generate a GitHub Copilot Executive Summary.",
-    )
-    parser.add_argument(
-        "--copilot-model",
-        default="",
-        metavar="MODEL",
-        help="GitHub Copilot model ID for --copilot-summary.",
     )

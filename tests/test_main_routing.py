@@ -339,115 +339,6 @@ def test_main_route_uninstall_only(monkeypatch) -> None:
     assert main_mod.main() == 1
 
 
-@pytest.mark.parametrize(
-    "module_path,fn_name",
-    [
-        ("repo360.activity.cli", "run_activity_cli"),
-        ("repo360.runners.cli", "run_runners_cli"),
-        ("repo360.finops.cli", "run_finops_cli"),
-        ("repo360.dora.cli", "run_dora_cli"),
-        ("repo360.bypass.cli", "run_bypass_cli"),
-    ],
-)
-@pytest.mark.parametrize(
-    "cli_args,expected_enable_ai",
-    [
-        ([], False),
-        (["--require-ai", "no"], False),
-        (["--require-ai", "NO"], False),
-        (["--require-ai", "yes"], True),
-        (["--require-ai", "YES"], True),
-        (["--require-ai"], True),
-    ],
-)
-def test_subcommand_clis_support_require_ai_yes_no_default_no(
-    monkeypatch,
-    module_path: str,
-    fn_name: str,
-    cli_args: list[str],
-    expected_enable_ai: bool,
-) -> None:
-    """Verify every analytics subcommand defaults --require-ai to 'no' and accepts 'yes'/'no'."""
-    import importlib
-
-    cli_mod = importlib.import_module(module_path)
-    runner = getattr(cli_mod, fn_name)
-    captured = {}
-
-    def _fake_init_ai_engine(**kwargs):
-        captured.update(kwargs)
-        return MagicMock(enabled=kwargs.get("enable_ai", False), is_available=lambda: False)
-
-    monkeypatch.setattr(
-        cli_mod,
-        "resolve_runtime_credentials",
-        lambda: {"app_id": "123", "private_key": "pem", "llm_api_key": "sk-test", "llm_enabled": True},
-    )
-    monkeypatch.setattr(
-        cli_mod,
-        "GitHubAppAuth",
-        lambda **kw: MagicMock(api_base_url="https://api.github.com"),
-    )
-    monkeypatch.setattr(cli_mod, "ResilientGitHubClient", lambda **kw: MagicMock())
-    monkeypatch.setattr(cli_mod, "discover_app_organizations", lambda **kw: [])
-    monkeypatch.setattr("repo360.ai.init_ai_engine", _fake_init_ai_engine)
-
-    rc = runner(cli_args)
-    assert rc == 1
-    assert captured["enable_ai"] is expected_enable_ai
-
-
-@pytest.mark.parametrize(
-    "cli_args,expected_enable_ai",
-    [
-        (["repo360", "audit", "--mock-mode"], False),
-        (["repo360", "audit", "--mock-mode", "--require-ai", "no"], False),
-        (["repo360", "audit", "--mock-mode", "--require-ai", "yes"], True),
-        (["repo360", "audit", "--mock-mode", "--require-ai"], True),
-    ],
-)
-def test_audit_cli_supports_require_ai_yes_no_default_no(
-    monkeypatch,
-    tmp_path,
-    cli_args: list[str],
-    expected_enable_ai: bool,
-) -> None:
-    """Verify 'repo360 audit' defaults --require-ai to 'no' and honors 'yes'/'no'."""
-    from repo360 import main as main_mod
-
-    captured = {}
-
-    def _fake_init_ai_engine(**kwargs):
-        captured.update(kwargs)
-        return MagicMock(
-            enabled=kwargs.get("enable_ai", False),
-            disabled_by_cli=not kwargs.get("enable_ai", False),
-            is_available=lambda: False,
-            model_name="gemini-3.5-flash",
-        )
-
-    monkeypatch.setattr(sys, "argv", [*cli_args, "--output-dir", str(tmp_path)])
-    monkeypatch.setattr(
-        "repo360.credentials.resolve_runtime_credentials",
-        lambda: {
-            "app_id": "",
-            "installation_id": "",
-            "private_key": "",
-            "api_base_url": "https://api.github.com",
-            "llm_provider": "gemini",
-            "llm_model": "gemini-3.5-flash",
-            "llm_api_key": "sk-test",
-            "llm_enabled": True,
-        },
-    )
-    monkeypatch.setattr("repo360.ai.init_ai_engine", _fake_init_ai_engine)
-
-    rc = main_mod.main()
-    assert rc == 0
-    assert captured["enable_ai"] is expected_enable_ai
-    assert captured["verify"] is False
-
-
 def test_audit_cli_rejects_invalid_require_ai_value(monkeypatch) -> None:
     """Verify 'repo360 audit --require-ai invalid' fails fast with parser exit code 2."""
     from repo360 import main as main_mod
@@ -506,7 +397,7 @@ def test_all_scan_commands_share_consistent_flags_and_reject_max_workers(
         main_mod.main()
     assert exc_help.value.code == 0
     help_text = capsys.readouterr().out
-    for shared_flag in ("--org", "--output-dir", "--include-archived", "--workers", "--external-ai"):
+    for shared_flag in ("--org", "--output-dir", "--include-archived", "--workers"):
         assert shared_flag in help_text
     assert "--max-workers" not in help_text
     assert "--repos" not in help_text

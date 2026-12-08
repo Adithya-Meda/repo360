@@ -1714,8 +1714,8 @@ def init_ai_engine(
         if verify:
             active_log.warning(
                 "AI Remediation Engine: NOT ENABLED / OFFLINE (%s). "
-                "AI remediation suggestions will be omitted. "
-                "To enable AI-tailored outputs, run 'repo360 setup' or configure %s and pass '--external-ai yes'.",
+                "AI summary will be skipped. "
+                "To enable AI-tailored outputs, run 'repo360 setup' or configure %s.",
                 offline_reason,
                 key_hint,
             )
