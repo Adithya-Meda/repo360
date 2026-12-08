@@ -395,8 +395,14 @@ def _ensure_github_token_from_gh() -> None:
 
 
 def _generate_copilot_summary_via_cli(cli_path: str, prompt: str, model: str = "") -> str:
-    """Fallback: invoke `copilot -p` directly when github-copilot-sdk's bundled runtime fails."""
-    cmd = [cli_path, "-p", prompt]
+    """Invoke `copilot -p` directly, handling Windows .ps1/.cmd shims cleanly."""
+    lower = cli_path.lower()
+    if sys.platform == "win32" and lower.endswith(".ps1"):
+        cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", cli_path, "-p", prompt]
+    elif sys.platform == "win32" and lower.endswith((".cmd", ".bat")):
+        cmd = ["cmd", "/c", cli_path, "-p", prompt]
+    else:
+        cmd = [cli_path, "-p", prompt]
     if model.strip():
         cmd.extend(["--model", model.strip()])
     proc = subprocess.run(
@@ -415,11 +421,14 @@ def _generate_copilot_summary_via_cli(cli_path: str, prompt: str, model: str = "
 
 
 async def generate_copilot_summary(command: str, digest: str, model: str) -> str:
-    """Use github-copilot-sdk (with automatic `copilot -p` CLI fallback) to produce a grounded JSON summary."""
+    """Use github-copilot-sdk (or `copilot -p` CLI on Windows) to produce a grounded JSON summary."""
     from copilot import CopilotClient, PermissionHandler  # type: ignore[import-not-found]
     from copilot.session_events import AssistantMessageData  # type: ignore[import-not-found]
 
     cli_path = ensure_copilot_cli()
+    if sys.platform == "win32" and cli_path:
+        fallback_prompt = _build_summary_prompt(command, digest, include_schema=True)
+        return _generate_copilot_summary_via_cli(cli_path, fallback_prompt, model)
     try:
         client = CopilotClient({"cli_path": cli_path}) if cli_path else CopilotClient()
     except TypeError:
