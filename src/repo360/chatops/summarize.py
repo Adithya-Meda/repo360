@@ -536,10 +536,8 @@ def _write_summary_to_workbooks(
     ai_engine: str,
 ) -> List[Path]:
     """Write the structured AI Executive Summary directly into each .xlsx workbook using Executive Summary styling."""
-    from openpyxl.styles import Font
+    from openpyxl.styles import Alignment, Font
     from repo360.activity.reporter import (
-        BORDER,
-        LEFT,
         NAVY,
         autofit,
         section_title,
@@ -570,6 +568,8 @@ def _write_summary_to_workbooks(
     def _coerce_num(val: Any) -> Any:
         s = str(val).strip()
         return int(s) if s.isdigit() else s
+
+    left_wrap = Alignment(horizontal="left", vertical="top", wrap_text=True)
 
     updated: List[Path] = []
     for wb_path in workbooks:
@@ -624,6 +624,7 @@ def _write_summary_to_workbooks(
                     curr_row = write_table(ws, curr_row, ("#", "Recommended Action"), actions) + 2
             else:
                 lines = [ln.rstrip() for ln in cleaned.splitlines()]
+                prose_rows: List[List[str]] = []
                 i = 0
                 while i < len(lines):
                     ln = lines[i].strip()
@@ -631,11 +632,19 @@ def _write_summary_to_workbooks(
                         i += 1
                         continue
                     if ln.startswith("#"):
+                        if prose_rows:
+                            curr_row = section_title(ws, curr_row, "Executive Insights")
+                            curr_row = write_table(ws, curr_row, ("Category", "Details"), prose_rows) + 2
+                            prose_rows = []
                         title_txt = ln.lstrip("#").strip().replace("**", "")
                         curr_row = section_title(ws, curr_row, title_txt)
                         i += 1
                         continue
                     if ln.startswith("|") and "|" in ln[1:]:
+                        if prose_rows:
+                            curr_row = section_title(ws, curr_row, "Executive Insights")
+                            curr_row = write_table(ws, curr_row, ("Category", "Details"), prose_rows) + 2
+                            prose_rows = []
                         table_rows: List[List[Any]] = []
                         while i < len(lines) and lines[i].strip().startswith("|"):
                             raw_cells = [
@@ -649,17 +658,23 @@ def _write_summary_to_workbooks(
                             headers = tuple(str(h) for h in table_rows[0])
                             curr_row = write_table(ws, curr_row, headers, table_rows[1:]) + 2
                         continue
-                    clean_ln = ln.replace("**", "").strip()
-                    c = ws.cell(row=curr_row, column=1, value=clean_ln)
-                    c.font = Font(name="Calibri", size=10)
-                    c.alignment = LEFT
-                    c.border = BORDER
-                    curr_row += 1
+                    clean_ln = ln.lstrip("-* ").replace("**", "").strip()
+                    if ":" in clean_ln and clean_ln.index(":") <= 35:
+                        cat, detail = clean_ln.split(":", 1)
+                        prose_rows.append([cat.strip(), detail.strip()])
+                    else:
+                        prose_rows.append(["Summary", clean_ln])
                     i += 1
+                if prose_rows:
+                    curr_row = section_title(ws, curr_row, "Executive Insights")
+                    curr_row = write_table(ws, curr_row, ("Category", "Details"), prose_rows) + 2
 
             autofit(ws, skip_rows=2)
             for row in ws.iter_rows(min_row=4, max_row=ws.max_row):
+                header_row = all(cell.fill and cell.fill.fgColor and cell.fill.fgColor.rgb == "001F497D" for cell in row if cell.value is not None)
                 for cell in row:
+                    if cell.value is not None and not header_row:
+                        cell.alignment = left_wrap
                     if cell.value is not None and isinstance(cell.value, str) and len(cell.value) > 45:
                         ws.row_dimensions[cell.row].height = max(
                             ws.row_dimensions[cell.row].height or 20,
