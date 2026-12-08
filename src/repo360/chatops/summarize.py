@@ -87,7 +87,7 @@ SUMMARY_RESPONSE_SCHEMA: Dict[str, Any] = {
 
 def extract_workbook_digest(output_dir: Path) -> str:
     """Extract a bounded, clean plain-text digest from generated .xlsx reports."""
-    workbooks = sorted(output_dir.glob("*.xlsx"))
+    workbooks = [p for p in sorted(output_dir.glob("*.xlsx")) if not p.name.startswith("~$")]
     if not workbooks:
         return "No .xlsx workbooks were generated in the output directory."
 
@@ -675,7 +675,7 @@ def run_cli_copilot_summary(command: str, output_dir: Path, model: str = "") -> 
         return None
 
     digest = extract_workbook_digest(output_dir)
-    workbooks = sorted(output_dir.glob("*.xlsx"))
+    workbooks = [p for p in sorted(output_dir.glob("*.xlsx")) if not p.name.startswith("~$")]
     print("Generating AI Executive Summary via GitHub Copilot...")
     try:
         ai_raw = asyncio.run(generate_copilot_summary(command, digest, model))
@@ -702,7 +702,7 @@ def run_cli_external_ai_summary(command: str, output_dir: Path) -> Optional[Path
     api_key = str(creds.get("llm_api_key") or "").strip()
 
     digest = extract_workbook_digest(output_dir)
-    workbooks = sorted(output_dir.glob("*.xlsx"))
+    workbooks = [p for p in sorted(output_dir.glob("*.xlsx")) if not p.name.startswith("~$")]
     print("Generating AI Executive Summary via External AI...")
     try:
         ai_raw, ai_engine_label = generate_external_ai_summary(
@@ -734,7 +734,7 @@ def main() -> int:
     summary_path = Path(os.environ.get("SUMMARY_PATH", "summary.md"))
 
     digest = extract_workbook_digest(output_dir)
-    workbooks = sorted(output_dir.glob("*.xlsx"))
+    workbooks = [p for p in sorted(output_dir.glob("*.xlsx")) if not p.name.startswith("~$")]
 
     if ai_mode == "external":
         ai_api_key = os.environ.get("AI_API_KEY", "").strip()
