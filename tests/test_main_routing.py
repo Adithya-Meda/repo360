@@ -365,6 +365,8 @@ def test_action_yml_wires_all_chatops_modules() -> None:
     """Verify ChatOps action.yml invokes all four ChatOps modules."""
     from pathlib import Path
 
+    import re
+
     action_text = Path(__file__).resolve().parent.parent.joinpath("action.yml").read_text(encoding="utf-8")
     for mod in (
         "repo360.chatops.parse_command",
@@ -372,7 +374,7 @@ def test_action_yml_wires_all_chatops_modules() -> None:
         "repo360.chatops.go_remediate",
         "repo360.chatops.admin_actions",
     ):
-        assert mod in action_text
+        assert re.search(rf"\b{re.escape(mod)}\b", action_text)
 
 
 @pytest.mark.parametrize(

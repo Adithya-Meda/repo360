@@ -131,7 +131,7 @@ runs:
         COMMENT_ACTOR: ${{ github.event.comment.user.login }}
         COPILOT_MODEL: ${{ inputs.copilot_model }}
         SUMMARY_PATH: "${{ runner.temp }}/repo360-summary.md"
-      run: python -m repo360.chatops.summarize_with_copilot
+      run: python -m repo360.chatops.summarize
 
     - name: "Upload ChatOps Excel Report Artifact"
       if: steps.parse.outputs.triggered == 'true' && steps.parse.outputs.mode == 'audit'

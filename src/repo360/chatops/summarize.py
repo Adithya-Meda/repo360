@@ -13,6 +13,8 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from openpyxl import load_workbook
 
+from repo360.chatops.safe_outputs import deny_all_permissions, redact_secrets, sanitize_issue_markdown
+
 MAX_SHEETS_PER_FILE = 12
 MAX_ROWS_SUMMARY_SHEET = 50
 MAX_ROWS_DETAIL_SHEET = 30
@@ -270,7 +272,7 @@ def render_structured_markdown(
         payload = json.loads(cleaned)
     except json.JSONDecodeError:
         meta_block = f"{meta_line}\n\n" if meta_line else ""
-        return (
+        fallback_rendered = (
             f"## 📊 Repo360 `/{command}` — Executive Summary\n\n"
             f"{meta_block}"
             f"{raw_ai_output.strip()}\n\n"
@@ -278,6 +280,9 @@ def render_structured_markdown(
             f"### 📎 Generated Workbooks\n{file_list}\n\n"
             f"{footer_line}\n"
         )
+        if summary_target != "cli":
+            return sanitize_issue_markdown(fallback_rendered, allowed_mentions=[actor] if actor else None)
+        return fallback_rendered
 
     org_val = _escape_md_cell(payload.get("scope_organization", ""))
     repos_val = _escape_md_cell(payload.get("scope_repositories", ""))
@@ -341,7 +346,10 @@ def render_structured_markdown(
         )
         if footer_line:
             lines.extend(["", footer_line])
-    return "\n".join(lines).strip() + "\n"
+    rendered = "\n".join(lines).strip() + "\n"
+    if summary_target != "cli":
+        return sanitize_issue_markdown(rendered, allowed_mentions=[actor] if actor else None)
+    return rendered
 
 
 def sanitize_workbooks_for_chatops(workbooks: List[Path]) -> None:
@@ -544,7 +552,10 @@ def _generate_copilot_summary_via_cli(cli_path: str, prompt: str, model: str = "
                 f"Read the file {digest_file} and follow all instructions inside it exactly. "
                 "Return ONLY the requested JSON object."
             )
-            proc = _run_with_args(short_prompt, ["--add-dir", tmpdir, "--allow-all-tools"])
+            proc = _run_with_args(
+                short_prompt,
+                ["--add-dir", tmpdir, "--allow-all-tools", "--deny-tool", "shell", "--deny-tool", "write"],
+            )
 
     if proc.returncode != 0:
         err = (proc.stderr or proc.stdout or f"exit code {proc.returncode}").strip()
@@ -554,7 +565,7 @@ def _generate_copilot_summary_via_cli(cli_path: str, prompt: str, model: str = "
 
 async def generate_copilot_summary(command: str, digest: str, model: str) -> str:
     """Use github-copilot-sdk (or `copilot -p` CLI on Windows) to produce a grounded JSON summary."""
-    from copilot import CopilotClient, PermissionHandler  # type: ignore[import-not-found]
+    from copilot import CopilotClient  # type: ignore[import-not-found]
     from copilot.session_events import AssistantMessageData  # type: ignore[import-not-found]
 
     cli_path = ensure_copilot_cli()
@@ -575,7 +586,7 @@ async def generate_copilot_summary(command: str, digest: str, model: str) -> str
     try:
         session_kwargs: Dict[str, Any] = {
             "streaming": False,
-            "on_permission_request": PermissionHandler.approve_all,
+            "on_permission_request": deny_all_permissions,
             "available_tools": [],
         }
         if model.strip():
@@ -664,7 +675,7 @@ def _write_summary_to_workbooks(
     )
 
     parsed: Optional[Dict[str, Any]] = None
-    cleaned = (raw_ai_output or "").strip()
+    cleaned = redact_secrets((raw_ai_output or "").strip())
     if cleaned.startswith("```"):
         lines = cleaned.splitlines()
         if len(lines) >= 3 and lines[-1].strip().startswith("```"):
@@ -926,8 +937,19 @@ def main() -> int:
     summary_target = os.environ.get("SUMMARY_TARGET", "issue").strip().lower()
     summary_path = Path(os.environ.get("SUMMARY_PATH", "summary.md"))
 
-    digest = extract_workbook_digest(output_dir)
-    workbooks = [p for p in sorted(output_dir.glob("*.xlsx")) if not p.name.startswith("~$")]
+    cmd_filter = "" if command.strip().lower() in ("", "all") else command
+    digest = extract_workbook_digest(output_dir, command=cmd_filter)
+    all_workbooks = [p for p in sorted(output_dir.glob("*.xlsx")) if not p.name.startswith("~$")]
+    if cmd_filter:
+        cmd_lower = cmd_filter.strip().lower()
+        matched = [
+            p
+            for p in all_workbooks
+            if f"_{cmd_lower}_" in p.name.lower() or p.stem.lower() == f"repo360_{cmd_lower}"
+        ]
+        workbooks = matched or all_workbooks
+    else:
+        workbooks = all_workbooks
 
     if ai_mode == "external":
         ai_api_key = os.environ.get("AI_API_KEY", "").strip()
@@ -941,47 +963,33 @@ def main() -> int:
                 model=ai_model,
                 provider=ai_provider,
             )
-            markdown = render_structured_markdown(
-                command=command,
-                raw_ai_output=ai_raw,
-                workbooks=workbooks,
-                run_url=run_url,
-                artifact_name=artifact_name,
-                actor=actor,
-                ai_engine=ai_engine,
-                summary_target=summary_target,
-            )
         except Exception as exc:  # noqa: BLE001
             print(f"::warning::External AI summary unavailable ({exc}); using deterministic summary.")
             ai_raw = build_deterministic_summary_json(digest)
             base_label = format_ai_engine_label(ai_provider or "auto", ai_model)
             ai_engine = f"{base_label} *(rate-limited / deterministic fallback)*"
-            markdown = render_structured_markdown(
-                command=command,
-                raw_ai_output=ai_raw,
-                workbooks=workbooks,
-                run_url=run_url,
-                artifact_name=artifact_name,
-                actor=actor,
-                ai_engine=ai_engine,
-                summary_target=summary_target,
-            )
     else:
-        ai_raw = asyncio.run(generate_copilot_summary(command, digest, copilot_model))
-        if not ai_raw:
-            raise RuntimeError("GitHub Copilot returned an empty summary.")
-        ai_engine = format_ai_engine_label("copilot", copilot_model)
-        sanitize_workbooks_for_chatops(workbooks)
-        markdown = render_structured_markdown(
-            command=command,
-            raw_ai_output=ai_raw,
-            workbooks=workbooks,
-            run_url=run_url,
-            artifact_name=artifact_name,
-            actor=actor,
-            ai_engine=ai_engine,
-            summary_target=summary_target,
-        )
+        try:
+            ai_raw = asyncio.run(generate_copilot_summary(command, digest, copilot_model))
+            if not ai_raw:
+                raise RuntimeError("GitHub Copilot returned an empty summary.")
+            ai_engine = format_ai_engine_label("copilot", copilot_model)
+        except Exception as exc:  # noqa: BLE001
+            print(f"::warning::GitHub Copilot summary unavailable ({exc}); using deterministic summary.")
+            ai_raw = build_deterministic_summary_json(digest)
+            ai_engine = format_ai_engine_label("none")
+
+    _write_summary_to_workbooks(workbooks, ai_raw, ai_engine)
+    markdown = render_structured_markdown(
+        command=command,
+        raw_ai_output=ai_raw,
+        workbooks=workbooks,
+        run_url=run_url,
+        artifact_name=artifact_name,
+        actor=actor,
+        ai_engine=ai_engine,
+        summary_target=summary_target,
+    )
     summary_path.write_text(markdown, encoding="utf-8")
     print(f"Wrote {summary_path} ({len(markdown)} bytes)")
     return 0

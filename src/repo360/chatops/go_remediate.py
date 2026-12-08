@@ -15,6 +15,7 @@ import requests
 import yaml
 
 from repo360.auth.github_app_auth import GitHubAppAuth
+from repo360.chatops.safe_outputs import deny_all_permissions, validate_generated_file
 
 MAX_REPOS_PER_RUN = 3
 REQUEST_TIMEOUT = 30
@@ -138,7 +139,7 @@ async def _copilot_json(
     max_retries: int = 2,
 ) -> Dict[str, Any]:
     """Run a structured JSON query via github-copilot-sdk with retry and diagnostics."""
-    from copilot import CopilotClient, PermissionHandler  # type: ignore[import-not-found]
+    from copilot import CopilotClient  # type: ignore[import-not-found]
     from copilot.session_events import AssistantMessageData  # type: ignore[import-not-found]
 
     owns_client = client is None
@@ -148,7 +149,7 @@ async def _copilot_json(
     try:
         kwargs: Dict[str, Any] = {
             "streaming": False,
-            "on_permission_request": PermissionHandler.approve_all,
+            "on_permission_request": deny_all_permissions,
             "available_tools": [],
         }
         if model.strip():
@@ -584,6 +585,9 @@ async def execute_remediation_plan_async(
                             new_text = (gen.get("content") or "").strip() + "\n"
                             if not is_valid_workflow_yaml(new_text):
                                 raise RuntimeError(f"Generated invalid workflow YAML for {wf['path']}")
+                            safe_ok, safe_reason = validate_generated_file(wf["path"], new_text)
+                            if not safe_ok:
+                                raise RuntimeError(f"Safe-output check rejected {wf['path']}: {safe_reason}")
                             changed = new_text.strip() != wf["content"].strip()
                         if changed:
                             updates.append({"path": wf["path"], "sha": wf["sha"], "content": new_text})
@@ -640,6 +644,16 @@ async def execute_remediation_plan_async(
                 if not content.strip():
                     results.append(
                         {"repo": full_name, "check": check, "file": file_path, "status": "❌ Empty Copilot Output", "pr": "—"}
+                    )
+                    continue
+                safe_ok, safe_reason = validate_generated_file(
+                    file_path,
+                    content,
+                    allowed_paths=[p for p, _ in CHECK_FILE_MAP.values()],
+                )
+                if not safe_ok:
+                    results.append(
+                        {"repo": full_name, "check": check, "file": file_path, "status": f"❌ Safe Output Blocked ({safe_reason})", "pr": "—"}
                     )
                     continue
 

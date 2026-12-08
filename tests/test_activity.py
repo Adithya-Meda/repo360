@@ -1207,41 +1207,9 @@ def test_ai_recommendations_sheet_and_cell_fitting(tmp_path):
 
     wb = load_workbook(xlsx_path)
     sheet_names = wb.sheetnames
-    assert "AI Recommendations" in sheet_names
-    # Placed right after Executive Summary
-    assert sheet_names[1] == "AI Recommendations"
-
-    ai_ws = wb["AI Recommendations"]
-    headers = [ai_ws.cell(row=1, column=c).value for c in range(1, len(AI_REC_HEADERS) + 1)]
-    assert tuple(headers) == AI_REC_HEADERS
-
-    # Verify column widths are properly fitted
-    assert ai_ws.column_dimensions["A"].width == 15  # Priority
-    assert ai_ws.column_dimensions["B"].width == 24  # Category
-    assert ai_ws.column_dimensions["C"].width == 28  # Scope
-    assert ai_ws.column_dimensions["D"].width == 48  # Finding
-    assert ai_ws.column_dimensions["E"].width == 64  # Recommended Action
-    assert ai_ws.column_dimensions["F"].width == 48  # Expected Impact
-
-    # Verify data row heights are comfortable (36) to prevent clipping
-    assert ai_ws.row_dimensions[2].height == 36
-
-    # Verify text alignments and formatting
-    assert ai_ws.cell(row=2, column=1).alignment.horizontal == "center"
-    assert ai_ws.cell(row=2, column=4).alignment.wrap_text is True
-    assert ai_ws.cell(row=2, column=5).alignment.wrap_text is True
-
-    # Verify Priority badge colors are applied
-    for r in range(2, len(ai_rows) + 2):
-        prio_val = ai_ws.cell(row=r, column=1).value
-        assert prio_val in ("High", "Medium", "Low", "Optimization")
-        fill_color = ai_ws.cell(row=r, column=1).fill.fgColor.rgb
-        assert fill_color is not None
-        # Check text length is clean and short (under 300 characters per cell)
-        finding = ai_ws.cell(row=r, column=4).value
-        action = ai_ws.cell(row=r, column=5).value
-        assert len(finding) < 300
-        assert len(action) < 300
+    assert "AI Recommendations" not in sheet_names
+    assert sheet_names[0] == "Executive Summary"
+    assert sheet_names[1] == "User Activity"
 
 
 def test_repository_age_six_month_threshold(tmp_path):

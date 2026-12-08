@@ -174,3 +174,84 @@ def test_run_cli_copilot_summary_writes_markdown_file(tmp_path: Path) -> None:
     wb_after = load_workbook(xlsx_path)
     assert "AI Executive Summary" in wb_after.sheetnames
     wb_after.close()
+
+
+def test_chatops_main_writes_ai_executive_summary_matching_cli(tmp_path: Path, monkeypatch) -> None:
+    """Verify ChatOps main() writes 'AI Executive Summary' and preserves CLI-parity columns."""
+    from repo360.chatops.summarize import main as summarize_main
+
+    xlsx_path = tmp_path / "repo360_audit_20261208.xlsx"
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Executive_Summary"
+    ws.append(["Repositories Audited", 10])
+    ws_ai = wb.create_sheet("AI Recommendations", index=1)
+    ws_ai.append(["Legacy"])
+    ws_det = wb.create_sheet("Repo_Admin_Findings", index=2)
+    ws_det.append(["Repository", "Status", "AI Security Advisory"])
+    ws_det.append(["my-repo", "FAIL", "Enable branch protection."])
+    wb.save(xlsx_path)
+
+    summary_md = tmp_path / "summary.md"
+    payload = {
+        "scope_organization": "MyOrg",
+        "scope_repositories": "10",
+        "scope_window": "30 days",
+        "scope_generated": "08-12-2026 12:00 UTC",
+        "key_metrics": [{"metric": "Repositories Audited", "value": "10"}],
+        "top_risks": [],
+        "recommended_actions": ["Enable branch protection."],
+    }
+
+    monkeypatch.setenv("REPO360_COMMAND", "audit")
+    monkeypatch.setenv("OUTPUT_DIR", str(tmp_path))
+    monkeypatch.setenv("SUMMARY_PATH", str(summary_md))
+    monkeypatch.setenv("SUMMARY_AI_MODE", "copilot")
+
+    with patch("repo360.chatops.summarize.generate_copilot_summary", new=AsyncMock(return_value=json.dumps(payload))):
+        rc = summarize_main()
+
+    assert rc == 0
+    assert summary_md.is_file()
+    updated = load_workbook(xlsx_path)
+    try:
+        assert "AI Recommendations" not in updated.sheetnames
+        assert "AI Executive Summary" in updated.sheetnames
+        assert updated.sheetnames[1] == "AI Executive Summary"
+        det_headers = [updated["Repo_Admin_Findings"].cell(1, c).value for c in range(1, updated["Repo_Admin_Findings"].max_column + 1)]
+        assert det_headers == ["Repository", "Status", "AI Security Advisory"]
+    finally:
+        updated.close()
+
+
+def test_chatops_main_falls_back_to_deterministic_without_failing(tmp_path: Path, monkeypatch) -> None:
+    """Verify ChatOps main() falls back to deterministic summary when Copilot is unavailable."""
+    from repo360.chatops.summarize import main as summarize_main
+
+    xlsx_path = tmp_path / "repo360_audit_20261208.xlsx"
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Executive_Summary"
+    ws.append(["Repositories Audited", 7])
+    wb.save(xlsx_path)
+
+    summary_md = tmp_path / "summary.md"
+    monkeypatch.setenv("REPO360_COMMAND", "audit")
+    monkeypatch.setenv("OUTPUT_DIR", str(tmp_path))
+    monkeypatch.setenv("SUMMARY_PATH", str(summary_md))
+    monkeypatch.setenv("SUMMARY_AI_MODE", "copilot")
+
+    with patch("repo360.chatops.summarize.generate_copilot_summary", new=AsyncMock(side_effect=RuntimeError("No Copilot token"))):
+        rc = summarize_main()
+
+    assert rc == 0
+    md_text = summary_md.read_text(encoding="utf-8")
+    assert "Deterministic (No AI)" in md_text
+    assert "| Repositories Audited | 7 |" in md_text
+
+    updated = load_workbook(xlsx_path)
+    try:
+        assert "AI Executive Summary" in updated.sheetnames
+        assert "Deterministic (No AI)" in str(updated["AI Executive Summary"]["A2"].value)
+    finally:
+        updated.close()

@@ -12,7 +12,7 @@ permissions:
 jobs:
   chatops:
     name: "Run Repo360 ChatOps"
-    runs-on: ubuntu-latest
+    runs-on: ${{ contains(github.event.issue.title, '[windows]') && 'windows-latest' || contains(github.event.issue.title, '[macos]') && 'macos-latest' || 'ubuntu-latest' }}
     steps:
       - name: "Checkout Action"
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
