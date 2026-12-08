@@ -725,7 +725,8 @@ def run_cli_external_ai_summary(command: str, output_dir: Path) -> Optional[Path
 
     digest = extract_workbook_digest(output_dir)
     workbooks = [p for p in sorted(output_dir.glob("*.xlsx")) if not p.name.startswith("~$")]
-    print("Generating AI Executive Summary via External AI...")
+    provider_display = format_ai_engine_label(provider)
+    print(f"Generating AI Executive Summary via {provider_display}...")
     try:
         ai_raw, ai_engine_label = generate_external_ai_summary(
             command=command,
