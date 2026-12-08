@@ -59,6 +59,9 @@ runs:
         PYTHONPATH: "${{ github.action_path }}/src"
         COMMENT_BODY: ${{ github.event.comment.body }}
         DEFAULT_ORG: ${{ inputs.org }}
+        MSYS_NO_PATHCONV: "1"
+        MSYS2_ARG_CONV_EXCL: "*"
+        MSYS2_ENV_CONV_EXCL: "COMMENT_BODY;COMMENT_REST"
       run: python -m repo360.chatops.parse_command
 
     - name: "Acknowledge Command on Issue"
@@ -157,6 +160,9 @@ runs:
         COMMENT_REST: ${{ steps.parse.outputs.comment_rest }}
         COPILOT_MODEL: ${{ inputs.copilot_model }}
         SUMMARY_PATH: "${{ runner.temp }}/repo360-summary.md"
+        MSYS_NO_PATHCONV: "1"
+        MSYS2_ARG_CONV_EXCL: "*"
+        MSYS2_ENV_CONV_EXCL: "COMMENT_BODY;COMMENT_REST"
       run: python -m repo360.chatops.go_remediate
 
     - name: "Run Caller-Gated /admin Action"
@@ -176,6 +182,9 @@ runs:
         COMMENT_REST: ${{ steps.parse.outputs.comment_rest }}
         COPILOT_MODEL: ${{ inputs.copilot_model }}
         SUMMARY_PATH: "${{ runner.temp }}/repo360-summary.md"
+        MSYS_NO_PATHCONV: "1"
+        MSYS2_ARG_CONV_EXCL: "*"
+        MSYS2_ENV_CONV_EXCL: "COMMENT_BODY;COMMENT_REST"
       run: python -m repo360.chatops.admin_actions
 
     - name: "Post Result to Issue"
