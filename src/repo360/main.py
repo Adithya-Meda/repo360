@@ -685,11 +685,13 @@ def _run_health_cli() -> int:
     from .credentials import resolve_runtime_credentials
     from .auth.github_app_auth import GitHubAppAuth
     from .ai import init_ai_engine
+    from .common.cli import Repo360HelpFormatter
     from .upgrade import get_installation_details
 
     parser = argparse.ArgumentParser(
         prog="repo360 health",
         description="Check GitHub App authentication, organization installations, and AI engine status.",
+        formatter_class=Repo360HelpFormatter,
     )
     parser.parse_args()
 
@@ -892,11 +894,12 @@ def main() -> int:
 def _run_cli() -> int:
     """CLI orchestrator."""
     start_time = time.time()
-    from .common.cli import add_common_scan_arguments
+    from .common.cli import Repo360HelpFormatter, add_common_scan_arguments
 
     parser = argparse.ArgumentParser(
         prog="repo360 audit",
         description="Audit security, governance, and CI/CD compliance across GitHub organizations and repositories.",
+        formatter_class=Repo360HelpFormatter,
     )
     add_common_scan_arguments(
         parser,

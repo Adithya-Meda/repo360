@@ -1224,9 +1224,12 @@ def format_version_output(details: Dict[str, Any]) -> str:
 
 def run_version_cli(argv: Optional[List[str]] = None) -> int:
     """CLI handler for 'repo360 version'."""
+    from .common.cli import Repo360HelpFormatter
+
     parser = argparse.ArgumentParser(
         prog="repo360 version",
         description="Show installed Repo360 version.",
+        formatter_class=Repo360HelpFormatter,
     )
     parser.parse_args(argv)
     print(format_version_output(get_installation_details()))
@@ -1235,9 +1238,12 @@ def run_version_cli(argv: Optional[List[str]] = None) -> int:
 
 def run_upgrade_cli(argv: Optional[List[str]] = None) -> int:
     """CLI orchestrator for 'repo360 upgrade' subcommand."""
+    from .common.cli import Repo360HelpFormatter
+
     parser = argparse.ArgumentParser(
         prog="repo360 upgrade",
         description="Upgrade Repo360 to the latest release, a specific tag, or the latest commit for testing.",
+        formatter_class=Repo360HelpFormatter,
     )
     target_group = parser.add_mutually_exclusive_group()
     target_group.add_argument(

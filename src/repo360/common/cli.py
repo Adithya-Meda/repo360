@@ -8,6 +8,24 @@ from typing import Callable, Optional
 from ..ai import add_ai_cli_arguments
 
 
+class Repo360HelpFormatter(argparse.RawDescriptionHelpFormatter):
+    """Consistent, spacious CLI help formatter across all Repo360 commands."""
+
+    def __init__(
+        self,
+        prog: str,
+        indent_increment: int = 2,
+        max_help_position: int = 40,
+        width: int = 120,
+    ) -> None:
+        super().__init__(
+            prog,
+            indent_increment=indent_increment,
+            max_help_position=max_help_position,
+            width=width,
+        )
+
+
 def make_bounded_int_parser(min_value: int, max_value: Optional[int] = None) -> Callable[[str], int]:
     """Return an argparse type converter enforcing ``min_value <= value <= max_value``."""
 
@@ -43,13 +61,13 @@ def add_common_scan_arguments(
         "--org",
         default="",
         metavar="ORGS",
-        help="Comma-separated orgs (e.g. 'org1,org2'; default: all).",
+        help="Comma-separated orgs (default: all).",
     )
     parser.add_argument(
         "--output-dir",
         default=output_dir_default,
         metavar="DIR",
-        help="Output directory for Excel workbooks (default: ./repo360-output).",
+        help="Output directory for .xlsx reports (default: ./repo360-output).",
     )
     if include_lookback:
         parser.add_argument(
@@ -57,7 +75,7 @@ def add_common_scan_arguments(
             type=parse_lookback_arg,
             default=90,
             metavar="DAYS",
-            help="Lookback window in days (>=1, or 0 for full history; default: 90).",
+            help="Lookback window in days (0=all; default: 90).",
         )
     parser.add_argument(
         "--include-archived",
@@ -74,16 +92,16 @@ def add_common_scan_arguments(
     )
     add_ai_cli_arguments(
         parser,
-        help_text=f"AI {ai_subject}: yes or no (default: no; skips AI suggestions).",
+        help_text=f"External AI {ai_subject}: yes or no (default: no).",
     )
     parser.add_argument(
         "--copilot-summary",
         action="store_true",
-        help="Generate a GitHub Copilot Executive Summary from the generated .xlsx report.",
+        help="Generate a GitHub Copilot Executive Summary.",
     )
     parser.add_argument(
         "--copilot-model",
         default="",
         metavar="MODEL",
-        help="Optional GitHub Copilot model ID for --copilot-summary.",
+        help="GitHub Copilot model ID for --copilot-summary.",
     )

@@ -1111,9 +1111,12 @@ def _parse_app_name(value: str) -> str:
 
 def main() -> int:
     install_signal_handlers()
+    from .common.cli import Repo360HelpFormatter
+
     parser = argparse.ArgumentParser(
         prog="repo360 setup",
         description="Register the GitHub App and configure local credentials.",
+        formatter_class=Repo360HelpFormatter,
     )
     parser.add_argument(
         "--mode",

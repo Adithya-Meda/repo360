@@ -97,9 +97,12 @@ def print_bypass_scorecard(
 
 def run_bypass_cli(argv: Optional[List[str]] = None) -> int:
     """Entry point for 'repo360 bypass' subcommand."""
+    from ..common.cli import Repo360HelpFormatter
+
     parser = argparse.ArgumentParser(
         prog="repo360 bypass",
         description="Audit secret push-protection overrides and branch ruleset bypass records.",
+        formatter_class=Repo360HelpFormatter,
     )
     add_common_scan_arguments(
         parser,
@@ -112,10 +115,7 @@ def run_bypass_cli(argv: Optional[List[str]] = None) -> int:
         type=parse_lookback_arg,
         default=30,
         metavar="DAYS",
-        help=(
-            "Lookback window in days (>=1, or 0 for full history; default: 30). "
-            "Push protection covers full repository lifetime; GitHub branch ruleset logs are retained by GitHub for up to 30 days."
-        ),
+        help="Lookback window in days (0=all; default: 30).",
     )
 
     args = parser.parse_args(argv)

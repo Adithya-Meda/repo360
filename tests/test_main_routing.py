@@ -506,7 +506,7 @@ def test_all_scan_commands_share_consistent_flags_and_reject_max_workers(
         main_mod.main()
     assert exc_help.value.code == 0
     help_text = capsys.readouterr().out
-    for shared_flag in ("--org", "--output-dir", "--include-archived", "--workers", "--require-ai"):
+    for shared_flag in ("--org", "--output-dir", "--include-archived", "--workers", "--external-ai"):
         assert shared_flag in help_text
     assert "--max-workers" not in help_text
     assert "--repos" not in help_text

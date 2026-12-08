@@ -128,9 +128,12 @@ def print_runners_scorecard(
 
 def run_runners_cli(argv: Optional[List[str]] = None) -> int:
     """Entry point for 'repo360 runners' subcommand."""
+    from ..common.cli import Repo360HelpFormatter
+
     parser = argparse.ArgumentParser(
         prog="repo360 runners",
         description="Inspect Actions runner fleet usage, compute hours, and queue wait times.",
+        formatter_class=Repo360HelpFormatter,
     )
     add_common_scan_arguments(
         parser,
@@ -142,7 +145,7 @@ def run_runners_cli(argv: Optional[List[str]] = None) -> int:
         type=parse_max_runs_arg,
         default=0,
         metavar="N",
-        help="Max workflow runs per repo to inspect (0 for unlimited full lookback capture, or 1-1000; default: 0).",
+        help="Max workflow runs per repo (0=all, 1-1000; default: 0).",
     )
     parser.add_argument(
         "--scan-repo-runners",

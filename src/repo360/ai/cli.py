@@ -22,17 +22,25 @@ def add_ai_cli_arguments(
     parser: argparse.ArgumentParser,
     help_text: Optional[str] = None,
 ) -> None:
-    """Register unified '--external-ai {yes,no}' option (alias: '--require-ai', default: no)."""
+    """Register unified '--external-ai {yes,no}' option (hidden alias: '--require-ai', default: no)."""
     parser.add_argument(
         "--external-ai",
-        "--require-ai",
         dest="external_ai",
         nargs="?",
         const=True,
         default=False,
         type=parse_yes_no,
         metavar="{yes,no}",
-        help=help_text or "External AI insights: yes or no (default: no; skips AI remediation suggestions).",
+        help=help_text or "External AI insights: yes or no (default: no).",
+    )
+    parser.add_argument(
+        "--require-ai",
+        dest="external_ai",
+        nargs="?",
+        const=True,
+        default=argparse.SUPPRESS,
+        type=parse_yes_no,
+        help=argparse.SUPPRESS,
     )
 
 

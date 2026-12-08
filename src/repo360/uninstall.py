@@ -953,9 +953,12 @@ def _prompt_confirmation(prompt: str) -> str:
 
 def run_uninstall_cli(argv: Optional[List[str]] = None) -> int:
     """CLI handler for 'repo360 uninstall' subcommand."""
+    from .common.cli import Repo360HelpFormatter
+
     parser = argparse.ArgumentParser(
         prog="repo360 uninstall",
         description="Remove Repo360, its virtual environment, and configuration while keeping reports.",
+        formatter_class=Repo360HelpFormatter,
     )
     parser.add_argument(
         "-y",

@@ -118,9 +118,12 @@ def print_finops_scorecard(
 
 def run_finops_cli(argv: Optional[List[str]] = None) -> int:
     """Entry point for 'repo360 finops' subcommand."""
+    from ..common.cli import Repo360HelpFormatter
+
     parser = argparse.ArgumentParser(
         prog="repo360 finops",
         description="Profile repository storage quotas, Actions artifacts, caches, and package registries.",
+        formatter_class=Repo360HelpFormatter,
     )
     add_common_scan_arguments(
         parser,

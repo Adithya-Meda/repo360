@@ -126,9 +126,12 @@ def print_activity_scorecard(
 
 def run_activity_cli(argv: Optional[List[str]] = None) -> int:
     """Entry point for 'repo360 activity' subcommand."""
+    from ..common.cli import Repo360HelpFormatter
+
     parser = argparse.ArgumentParser(
         prog="repo360 activity",
         description="Analyze contributor cadence, active days, seat allocation, and commit/PR metrics.",
+        formatter_class=Repo360HelpFormatter,
     )
     add_common_scan_arguments(
         parser,
@@ -164,7 +167,7 @@ def run_activity_cli(argv: Optional[List[str]] = None) -> int:
         "--include-external",
         action="store_true",
         default=False,
-        help="Include external/third-party contributors who are not organization members (default: excluded).",
+        help="Include external non-member contributors (default: excluded).",
     )
 
     args = parser.parse_args(argv)

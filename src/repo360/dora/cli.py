@@ -158,9 +158,12 @@ def print_dora_scorecard(
 
 def run_dora_cli(argv: Optional[List[str]] = None) -> int:
     """Entry point for 'repo360 dora' subcommand."""
+    from ..common.cli import Repo360HelpFormatter
+
     parser = argparse.ArgumentParser(
         prog="repo360 dora",
         description="Analyze cross-organization DORA delivery metrics (Deployment Frequency, Lead Time, CFR, MTTR).",
+        formatter_class=Repo360HelpFormatter,
     )
     add_common_scan_arguments(
         parser,
@@ -171,7 +174,7 @@ def run_dora_cli(argv: Optional[List[str]] = None) -> int:
         "--prod-envs",
         default="",
         metavar="LIST",
-        help="Optional custom environment filter, comma-separated (default: all active deployment environments).",
+        help="Comma-separated environment filter (default: all).",
     )
     parser.add_argument(
         "--include-non-prod",
