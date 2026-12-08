@@ -395,20 +395,20 @@ def _ensure_github_token_from_gh() -> None:
 
 
 def _generate_copilot_summary_via_cli(cli_path: str, prompt: str, model: str = "") -> str:
-    """Invoke `copilot -p` directly via stdin, handling Windows .ps1/.cmd shims cleanly."""
-    instruction = "Analyze the Repo360 report digest provided on stdin and return only the requested JSON."
+    """Invoke `copilot -p` directly with a single-line prompt, handling Windows .ps1/.cmd shims cleanly."""
+    single_line_prompt = " ".join(prompt.split())[:7000]
     lower = cli_path.lower()
     if sys.platform == "win32" and lower.endswith(".ps1"):
-        cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", cli_path, "-p", instruction]
+        cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", cli_path, "-p", single_line_prompt]
     elif sys.platform == "win32" and lower.endswith((".cmd", ".bat")):
-        cmd = ["cmd", "/c", cli_path, "-p", instruction]
+        cmd = ["cmd", "/c", cli_path, "-p", single_line_prompt]
     else:
-        cmd = [cli_path, "-p", instruction]
+        cmd = [cli_path, "-p", single_line_prompt]
     if model.strip():
         cmd.extend(["--model", model.strip()])
     proc = subprocess.run(
         cmd,
-        input=prompt,
+        stdin=subprocess.DEVNULL,
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -638,6 +638,7 @@ def run_cli_copilot_summary(command: str, output_dir: Path, model: str = "") -> 
 
     digest = extract_workbook_digest(output_dir)
     workbooks = sorted(output_dir.glob("*.xlsx"))
+    print("Generating AI Executive Summary via GitHub Copilot...")
     try:
         ai_raw = asyncio.run(generate_copilot_summary(command, digest, model))
     except Exception as exc:  # noqa: BLE001
@@ -666,6 +667,7 @@ def run_cli_external_ai_summary(command: str, output_dir: Path) -> Optional[Path
 
     digest = extract_workbook_digest(output_dir)
     workbooks = sorted(output_dir.glob("*.xlsx"))
+    print("Generating AI Executive Summary via External AI...")
     try:
         ai_raw, ai_engine_label = generate_external_ai_summary(
             command=command,
