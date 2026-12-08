@@ -155,8 +155,6 @@ jobs:
         with:
           app_id: ${{ vars.REPO360_APP_ID }}
           private_key: ${{ secrets.REPO360_APP_PRIVATE_KEY }}
-          features: All
-          ai_mode: Copilot # Or set ai_mode: BYOK with ai_api_key: ${{ secrets.AI_API_KEY }}
 ```
 
 > [!TIP]
