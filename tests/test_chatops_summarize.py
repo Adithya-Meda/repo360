@@ -7,10 +7,10 @@ from openpyxl import Workbook, load_workbook
 
 from repo360.chatops.summarize_with_copilot import (
     build_deterministic_summary_json,
-    enrich_workbooks_with_copilot,
     extract_workbook_digest,
     format_ai_engine_label,
     render_structured_markdown,
+    sanitize_workbooks_for_chatops,
 )
 
 
@@ -101,42 +101,32 @@ def test_format_ai_engine_label_and_workflow_target(tmp_path: Path) -> None:
     assert "| Repositories Audited | 35 |" in det_md
 
 
-def test_enrich_workbooks_with_copilot_replaces_placeholder(tmp_path: Path) -> None:
+def test_sanitize_workbooks_for_chatops_removes_ai_artifacts(tmp_path: Path) -> None:
     xlsx_path = tmp_path / "repo360_audit.xlsx"
     wb = Workbook()
     ws_sum = wb.active
-    ws_sum.title = "Executive Summary"
-    ws_sum.append(["Status", "AI was not enabled for this run. Re-run with '--require-ai yes' to generate AI remediation suggestions."])
+    ws_sum.title = "Executive_Summary"
+    ws_sum.append(["Repositories Audited", 36])
+    ws_sum.append(["AI-Tailored Remediations Synthesized", 0])
+    ws_sum.append(["AI Executive Risk & Governance", "AI was not enabled for this run. Re-run with '--require-ai yes'."])
+
     ws_ai = wb.create_sheet("AI_Recommendations", index=1)
-    ws_ai.append(["Priority", "Category", "Scope", "Finding", "Recommended Action", "Expected Impact"])
-    ws_ai.append(["Low", "Info", "All", "AI was not enabled for this run.", "", ""])
+    ws_ai.append(["Repository", "Finding"])
+    ws_ai.append(["AI was not enabled for this run.", ""])
+
+    ws_det = wb.create_sheet("Repo_Admin_Findings", index=2)
+    ws_det.append(["Repository", "Status", "AI Security Advisory"])
+    ws_det.append(["my-repo", "FAIL", "AI was not enabled for this run."])
     wb.save(xlsx_path)
 
-    payload = {
-        "scope_organization": "MyOrg",
-        "scope_repositories": "10",
-        "scope_window": "30 days",
-        "scope_generated": "08-12-2026 12:00 UTC",
-        "key_metrics": [],
-        "top_risks": [],
-        "recommended_actions": [],
-        "workbook_recommendations": [
-            {
-                "priority": "High",
-                "category": "Security",
-                "scope": "MyOrg",
-                "finding": "Push protection disabled on 8 repos",
-                "recommended_action": "Enable secret scanning push protection",
-                "expected_impact": "Prevents secret leaks",
-            }
-        ],
-    }
-    enrich_workbooks_with_copilot([xlsx_path], json.dumps(payload))
+    sanitize_workbooks_for_chatops([xlsx_path])
 
     updated = load_workbook(xlsx_path)
     try:
-        assert "Top findings populated via GitHub Copilot" in updated["Executive Summary"].cell(1, 2).value
-        assert updated["AI_Recommendations"].cell(2, 1).value == "High"
-        assert updated["AI_Recommendations"].cell(2, 4).value == "Push protection disabled on 8 repos"
+        assert "AI_Recommendations" not in updated.sheetnames
+        sum_vals = [updated["Executive_Summary"].cell(r, 1).value for r in range(1, updated["Executive_Summary"].max_row + 1)]
+        assert sum_vals == ["Repositories Audited"]
+        det_headers = [updated["Repo_Admin_Findings"].cell(1, c).value for c in range(1, updated["Repo_Admin_Findings"].max_column + 1)]
+        assert det_headers == ["Repository", "Status"]
     finally:
         updated.close()

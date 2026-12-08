@@ -11,8 +11,6 @@ from typing import Any, Dict, List
 
 from openpyxl import load_workbook
 
-from repo360.common.ai_sheet import render_ai_recommendations_sheet
-
 MAX_SHEETS_PER_FILE = 4
 MAX_ROWS_SUMMARY_SHEET = 50
 MAX_ROWS_DETAIL_SHEET = 25
@@ -46,7 +44,6 @@ SUMMARY_RESPONSE_SCHEMA: Dict[str, Any] = {
         "key_metrics",
         "top_risks",
         "recommended_actions",
-        "workbook_recommendations",
     ],
     "properties": {
         "scope_organization": {"type": "string"},
@@ -81,22 +78,6 @@ SUMMARY_RESPONSE_SCHEMA: Dict[str, Any] = {
         "recommended_actions": {
             "type": "array",
             "items": {"type": "string"},
-        },
-        "workbook_recommendations": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "additionalProperties": False,
-                "required": ["priority", "category", "scope", "finding", "recommended_action", "expected_impact"],
-                "properties": {
-                    "priority": {"type": "string", "enum": ["High", "Medium", "Low"]},
-                    "category": {"type": "string"},
-                    "scope": {"type": "string"},
-                    "finding": {"type": "string"},
-                    "recommended_action": {"type": "string"},
-                    "expected_impact": {"type": "string"},
-                },
-            },
         },
     },
 }
@@ -258,72 +239,54 @@ def render_structured_markdown(
     return "\n".join(lines).strip() + "\n"
 
 
-def enrich_workbooks_with_copilot(workbooks: List[Path], raw_ai_output: str) -> None:
-    """Populate the Top N Copilot findings into each `.xlsx` workbook's `AI Recommendations` sheet."""
-    cleaned = (raw_ai_output or "").strip()
-    if cleaned.startswith("```"):
-        cleaned = cleaned.strip("`")
-        if cleaned.lower().startswith("json"):
-            cleaned = cleaned[4:].strip()
-    try:
-        payload = json.loads(cleaned)
-    except json.JSONDecodeError:
-        return
-    if not isinstance(payload, dict):
-        return
-
-    recs = payload.get("workbook_recommendations") or []
-    ai_rows: List[List[str]] = []
-    for item in recs[:10]:
-        if not isinstance(item, dict):
-            continue
-        ai_rows.append(
-            [
-                str(item.get("priority") or "Medium"),
-                str(item.get("category") or "Governance"),
-                str(item.get("scope") or "Organization / Repository"),
-                str(item.get("finding") or ""),
-                str(item.get("recommended_action") or ""),
-                str(item.get("expected_impact") or ""),
-            ]
-        )
-    if not ai_rows:
-        for risk in (payload.get("top_risks") or [])[:8]:
-            if not isinstance(risk, dict):
-                continue
-            sev = str(risk.get("severity") or "Medium")
-            prio = "High" if sev in ("Critical", "High") else ("Low" if sev == "Low" else "Medium")
-            ai_rows.append(
-                [
-                    prio,
-                    "Governance & Security",
-                    str(payload.get("scope_organization") or "Fleet Scope"),
-                    str(risk.get("finding") or ""),
-                    "Review and remediate in priority order.",
-                    str(risk.get("impact") or ""),
-                ]
-            )
-    if not ai_rows:
-        return
+def sanitize_workbooks_for_chatops(workbooks: List[Path]) -> None:
+    """Remove AI_Recommendations sheets, AI placeholder columns, and AI-disabled rows from ChatOps .xlsx files."""
+    ai_sheet_titles = ("AI Recommendations", "AI_Recommendations")
+    ai_row_markers = (
+        "AI was not enabled for this run",
+        "AI-Tailored Remediations Synthesized",
+        "AI Flow Advisory",
+        "AI Remediation Engine",
+        "AI Executive Risk & Governance",
+    )
 
     for wb_path in workbooks:
         if not wb_path.exists():
             continue
         wb = load_workbook(wb_path)
         try:
-            ai_sheet_titles = ("AI Recommendations", "AI_Recommendations")
             for ai_title in ai_sheet_titles:
-                if ai_title in wb.sheetnames:
-                    idx = wb.sheetnames.index(ai_title)
+                if ai_title in wb.sheetnames and len(wb.sheetnames) > 1:
                     del wb[ai_title]
-                    render_ai_recommendations_sheet(wb, ai_rows, title=ai_title, index=idx)
+
             for ws in wb.worksheets:
-                if ws.title in ai_sheet_titles:
-                    continue
-                for row in ws.iter_rows():
-                    for cell in row:
-                        if isinstance(cell.value, str) and cell.value.startswith("AI was not enabled for this run"):
-                            cell.value = "Top findings populated via GitHub Copilot (see AI Recommendations sheet)."
+                # Delete columns whose data cells contain AI-not-enabled placeholders (right-to-left)
+                cols_to_delete: List[int] = []
+                max_row_scan = min(ws.max_row, 50)
+                for col_idx in range(1, ws.max_column + 1):
+                    col_vals = [
+                        str(ws.cell(row=r, column=col_idx).value or "")
+                        for r in range(2, max_row_scan + 1)
+                    ]
+                    if any(
+                        v == "AI Not Enabled" or v.startswith("AI was not enabled for this run")
+                        for v in col_vals
+                    ):
+                        # Only delete as a column when it's a tabular column (not column 1 of a summary sheet)
+                        if col_idx > 1 and ws.max_column > 2:
+                            cols_to_delete.append(col_idx)
+                for col_idx in reversed(cols_to_delete):
+                    ws.delete_cols(col_idx, 1)
+
+                # Delete summary/narrative rows referencing disabled AI (bottom-to-top)
+                rows_to_delete: List[int] = []
+                for row_idx in range(1, ws.max_row + 1):
+                    row_vals = [str(ws.cell(row=row_idx, column=c).value or "") for c in range(1, min(ws.max_column, 6) + 1)]
+                    if any(marker in val for val in row_vals for marker in ai_row_markers):
+                        rows_to_delete.append(row_idx)
+                for row_idx in reversed(rows_to_delete):
+                    ws.delete_rows(row_idx, 1)
+
             wb.save(wb_path)
         finally:
             wb.close()
@@ -354,7 +317,6 @@ def _build_summary_prompt(command: str, digest: str, include_schema: bool = Fals
         f"{schema_note}"
         f"STRICT GROUNDING RULES:\n"
         f"- Populate `scope_organization` (e.g. `MyOrg`), `scope_repositories` (e.g. `42`), `scope_window` (e.g. `30 days` or `""` if none), and `scope_generated` (timestamp without repeating the word `Generated`).\n"
-        f"- Populate `workbook_recommendations` with the Top 5 to 8 prioritized findings from the digest (concise `category`, `scope`, `finding`, `recommended_action`, and `expected_impact`).\n"
         f"- Keep each finding, impact, and recommended action concise (1 short sentence).\n"
         f"- Every number, percentage, repository name, actor name, and sheet name MUST come verbatim from the digest above.\n"
         f"- Do NOT estimate, calculate unprinted counts, or invent facts not present in the digest.\n"
@@ -494,7 +456,7 @@ def main() -> int:
         if not ai_raw:
             raise RuntimeError("GitHub Copilot returned an empty summary.")
         ai_engine = format_ai_engine_label("copilot", copilot_model)
-        enrich_workbooks_with_copilot(workbooks, ai_raw)
+        sanitize_workbooks_for_chatops(workbooks)
         markdown = render_structured_markdown(
             command=command,
             raw_ai_output=ai_raw,
