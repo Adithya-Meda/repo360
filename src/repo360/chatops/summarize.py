@@ -625,6 +625,29 @@ def _write_summary_to_workbooks(
             else:
                 lines = [ln.rstrip() for ln in cleaned.splitlines()]
                 prose_rows: List[List[str]] = []
+                current_section = "Executive Insights"
+                section_written = False
+
+                def _flush_prose(target_ws: Any, sec_name: str) -> None:
+                    nonlocal curr_row, prose_rows, section_written
+                    if not prose_rows:
+                        return
+                    if not section_written:
+                        curr_row = section_title(target_ws, curr_row, sec_name)
+                    curr_row = write_table(target_ws, curr_row, ("Category", "Details"), prose_rows) + 2
+                    prose_rows = []
+                    section_written = True
+
+                def _fallback_label(sec: str, idx: int) -> str:
+                    low = sec.lower()
+                    if "action" in low or "recommend" in low or "remediat" in low:
+                        return f"Action {idx}"
+                    if "risk" in low or "finding" in low or "issue" in low:
+                        return f"Finding {idx}"
+                    if "metric" in low or "kpi" in low:
+                        return f"Metric {idx}"
+                    return f"Insight {idx}"
+
                 i = 0
                 while i < len(lines):
                     ln = lines[i].strip()
@@ -632,23 +655,18 @@ def _write_summary_to_workbooks(
                         i += 1
                         continue
                     if ln.startswith("#"):
-                        if prose_rows:
-                            curr_row = section_title(ws, curr_row, "Executive Insights")
-                            curr_row = write_table(ws, curr_row, ("Category", "Details"), prose_rows) + 2
-                            prose_rows = []
-                        title_txt = ln.lstrip("#").strip().replace("**", "")
-                        curr_row = section_title(ws, curr_row, title_txt)
+                        _flush_prose(ws, current_section)
+                        current_section = ln.lstrip("#").strip().replace("**", "").replace("`", "")
+                        curr_row = section_title(ws, curr_row, current_section)
+                        section_written = True
                         i += 1
                         continue
                     if ln.startswith("|") and "|" in ln[1:]:
-                        if prose_rows:
-                            curr_row = section_title(ws, curr_row, "Executive Insights")
-                            curr_row = write_table(ws, curr_row, ("Category", "Details"), prose_rows) + 2
-                            prose_rows = []
+                        _flush_prose(ws, current_section)
                         table_rows: List[List[Any]] = []
                         while i < len(lines) and lines[i].strip().startswith("|"):
                             raw_cells = [
-                                c.strip().strip("`").replace("**", "")
+                                c.strip().replace("`", "").replace("**", "")
                                 for c in lines[i].strip().strip("|").split("|")
                             ]
                             if not all(set(c) <= {"-", ":", " "} for c in raw_cells):
@@ -658,16 +676,16 @@ def _write_summary_to_workbooks(
                             headers = tuple(str(h) for h in table_rows[0])
                             curr_row = write_table(ws, curr_row, headers, table_rows[1:]) + 2
                         continue
-                    clean_ln = ln.lstrip("-* ").replace("**", "").strip()
+                    clean_ln = ln.lstrip("-* ").replace("**", "").replace("`", "").strip()
+                    if len(clean_ln) > 2 and clean_ln[0].isdigit() and ". " in clean_ln[:5]:
+                        clean_ln = clean_ln.split(". ", 1)[1].strip()
                     if ":" in clean_ln and clean_ln.index(":") <= 35:
                         cat, detail = clean_ln.split(":", 1)
                         prose_rows.append([cat.strip(), detail.strip()])
                     else:
-                        prose_rows.append(["Summary", clean_ln])
+                        prose_rows.append([_fallback_label(current_section, len(prose_rows) + 1), clean_ln])
                     i += 1
-                if prose_rows:
-                    curr_row = section_title(ws, curr_row, "Executive Insights")
-                    curr_row = write_table(ws, curr_row, ("Category", "Details"), prose_rows) + 2
+                _flush_prose(ws, current_section)
 
             autofit(ws, skip_rows=2)
             for row in ws.iter_rows(min_row=4, max_row=ws.max_row):
