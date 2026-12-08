@@ -322,17 +322,30 @@ def render_structured_markdown(
         return fallback_rendered
 
     org_val = _escape_md_cell(payload.get("scope_organization", ""))
+    if not org_val or "not reported" in org_val.lower():
+        env_org = os.environ.get("REPO360_TARGET_ORG", "").strip()
+        org_val = _escape_md_cell(env_org) if env_org else ""
     repos_val = _escape_md_cell(payload.get("scope_repositories", ""))
+    if not repos_val or "not reported" in repos_val.lower():
+        env_repos = os.environ.get("REPO360_REPO_FILTER", "").strip()
+        repos_val = _escape_md_cell(env_repos) if env_repos else ""
     win_val = _escape_md_cell(payload.get("scope_window", ""))
     req_lookback = os.environ.get("REPO360_LOOKBACK_DAYS", "").strip()
+    cmd_low = command.strip().lower()
     if not win_val or "not reported" in win_val.lower():
         if req_lookback == "0":
             win_val = "Full History (All-Time)"
         elif req_lookback.isdigit():
             win_val = f"{req_lookback} days"
-        elif command.strip().lower() in ("audit", "finops"):
+        elif cmd_low == "bypass":
+            win_val = "30 days (default)"
+        elif cmd_low in ("activity", "runners", "dora", "all"):
+            win_val = "90 days (default)"
+        elif cmd_low in ("audit", "finops"):
             win_val = "Point-in-time snapshot"
     gen_val = _escape_md_cell(payload.get("scope_generated", ""))
+    if "not reported" in gen_val.lower():
+        gen_val = ""
     scope_parts = [
         part
         for part in (

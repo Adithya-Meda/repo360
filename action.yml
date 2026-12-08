@@ -73,8 +73,23 @@ runs:
         ISSUE_NUMBER: ${{ github.event.issue.number }}
         COMMAND: ${{ steps.parse.outputs.command }}
         COMMENT_ACTOR: ${{ github.event.comment.user.login }}
+        TARGET_ORG: ${{ steps.parse.outputs.org }}
+        TARGET_REPOS: ${{ steps.parse.outputs.repos }}
+        LOOKBACK_DAYS: ${{ steps.parse.outputs.lookback_days }}
       run: |
-        BODY="$(printf '**Repo360** — Running `/%s` for `@%s`...  \n_Results will be posted here once complete._' "$COMMAND" "$COMMENT_ACTOR")"
+        SCOPE_DESC="across all installed orgs"
+        if [ -n "$TARGET_REPOS" ]; then
+          SCOPE_DESC="on \`$TARGET_REPOS\`"
+        elif [ -n "$TARGET_ORG" ]; then
+          SCOPE_DESC="on \`$TARGET_ORG\`"
+        fi
+        WIN_DESC=""
+        if [ "$LOOKBACK_DAYS" = "0" ]; then
+          WIN_DESC=" (Window: Full History)"
+        elif [ -n "$LOOKBACK_DAYS" ]; then
+          WIN_DESC=" (Window: ${LOOKBACK_DAYS} days)"
+        fi
+        BODY="$(printf '**Repo360** — Running `/%s` %s%s (requested by `@%s`)...  \n_Results will be posted here once complete._' "$COMMAND" "$SCOPE_DESC" "$WIN_DESC" "$COMMENT_ACTOR")"
         gh issue comment "$ISSUE_NUMBER" --body "$BODY"
 
     - name: "Set up Node.js for Copilot CLI"
@@ -157,6 +172,8 @@ runs:
         RUN_URL: "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
         COMMENT_ACTOR: ${{ github.event.comment.user.login }}
         COPILOT_MODEL: ${{ inputs.copilot_model }}
+        REPO360_TARGET_ORG: ${{ steps.parse.outputs.org }}
+        REPO360_REPO_FILTER: ${{ steps.scope.outputs.accessible_repos || steps.parse.outputs.repos }}
         REPO360_LOOKBACK_DAYS: ${{ steps.parse.outputs.lookback_days }}
         REPO360_MISSING_REPOS: ${{ steps.scope.outputs.missing_repos }}
         SUMMARY_PATH: "${{ runner.temp }}/repo360-summary.md"
