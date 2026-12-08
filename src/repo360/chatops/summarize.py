@@ -396,19 +396,22 @@ def _ensure_github_token_from_gh() -> None:
 
 
 def _generate_copilot_summary_via_cli(cli_path: str, prompt: str, model: str = "") -> str:
-    """Invoke `copilot -p` directly with a single-line prompt, handling Windows .ps1/.cmd shims cleanly."""
+    """Invoke `copilot -p` directly with a single-line prompt, safely handling Windows shell characters."""
     single_line_prompt = " ".join(prompt.split())[:7000]
-    lower = cli_path.lower()
-    if sys.platform == "win32" and lower.endswith(".ps1"):
-        cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", cli_path, "-p", single_line_prompt]
-    elif sys.platform == "win32" and lower.endswith((".cmd", ".bat")):
-        cmd = ["cmd", "/c", cli_path, "-p", single_line_prompt]
+    env = os.environ.copy()
+    if sys.platform == "win32":
+        env["REPO360_COPILOT_PROMPT"] = single_line_prompt
+        ps_cmd = f"& '{cli_path}' -p $env:REPO360_COPILOT_PROMPT"
+        if model.strip():
+            ps_cmd += f" --model '{model.strip()}'"
+        cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps_cmd]
     else:
         cmd = [cli_path, "-p", single_line_prompt]
-    if model.strip():
-        cmd.extend(["--model", model.strip()])
+        if model.strip():
+            cmd.extend(["--model", model.strip()])
     proc = subprocess.run(
         cmd,
+        env=env,
         stdin=subprocess.DEVNULL,
         capture_output=True,
         text=True,
