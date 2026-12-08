@@ -638,7 +638,7 @@ def _write_summary_to_workbooks(
                     c1.font = bold_body
                     c2.font = body_font
                     for c in (c1, c2):
-                        c.alignment = wrap_top
+                        c.alignment = Alignment(horizontal="left", vertical="top", wrap_text=True)
                         c.border = cell_border
                         if idx % 2 == 0:
                             c.fill = zebra_fill
