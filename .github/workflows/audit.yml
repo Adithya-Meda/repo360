@@ -27,8 +27,6 @@ on:
           - DORA
           - Bypass
         default: All
-  schedule:
-    - cron: "0 6 * * 1" # Weekly: Mondays at 06:00 UTC
 
 permissions:
   contents: read
@@ -52,8 +50,8 @@ jobs:
           private_key: ${{ secrets.REPO360_APP_PRIVATE_KEY }}
           org: ${{ inputs.org || vars.REPO360_ORG }}
           artifact_name: repo360-audit-reports
-          features: ${{ inputs.features || 'All' }}
-          ai_mode: ${{ inputs.ai_mode || 'Copilot' }}
+          features: ${{ inputs.features }}
+          ai_mode: ${{ inputs.ai_mode }}
           ai_api_key: ${{ secrets.AI_API_KEY }}
           ai_model: ${{ vars.AI_MODEL }}
           copilot_model: ${{ vars.COPILOT_MODEL }}
