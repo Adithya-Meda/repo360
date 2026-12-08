@@ -3,10 +3,11 @@
 import json
 from pathlib import Path
 
-from openpyxl import Workbook
+from openpyxl import Workbook, load_workbook
 
 from repo360.chatops.summarize_with_copilot import (
     build_deterministic_summary_json,
+    enrich_workbooks_with_copilot,
     extract_workbook_digest,
     format_ai_engine_label,
     render_structured_markdown,
@@ -98,3 +99,44 @@ def test_format_ai_engine_label_and_workflow_target(tmp_path: Path) -> None:
     det_json = build_deterministic_summary_json("### Workbook: a.xlsx\nRepositories Audited | 35\n")
     det_md = render_structured_markdown("audit", det_json, [], "", "repo360-audit-reports", ai_engine="Deterministic")
     assert "| Repositories Audited | 35 |" in det_md
+
+
+def test_enrich_workbooks_with_copilot_replaces_placeholder(tmp_path: Path) -> None:
+    xlsx_path = tmp_path / "repo360_audit.xlsx"
+    wb = Workbook()
+    ws_sum = wb.active
+    ws_sum.title = "Executive Summary"
+    ws_sum.append(["Status", "AI was not enabled for this run. Re-run with '--require-ai yes' to generate AI remediation suggestions."])
+    ws_ai = wb.create_sheet("AI Recommendations", index=1)
+    ws_ai.append(["Priority", "Category", "Scope", "Finding", "Recommended Action", "Expected Impact"])
+    ws_ai.append(["Low", "Info", "All", "AI was not enabled for this run.", "", ""])
+    wb.save(xlsx_path)
+
+    payload = {
+        "scope_organization": "MyOrg",
+        "scope_repositories": "10",
+        "scope_window": "30 days",
+        "scope_generated": "08-12-2026 12:00 UTC",
+        "key_metrics": [],
+        "top_risks": [],
+        "recommended_actions": [],
+        "workbook_recommendations": [
+            {
+                "priority": "High",
+                "category": "Security",
+                "scope": "MyOrg",
+                "finding": "Push protection disabled on 8 repos",
+                "recommended_action": "Enable secret scanning push protection",
+                "expected_impact": "Prevents secret leaks",
+            }
+        ],
+    }
+    enrich_workbooks_with_copilot([xlsx_path], json.dumps(payload))
+
+    updated = load_workbook(xlsx_path)
+    try:
+        assert "Top findings populated via GitHub Copilot" in updated["Executive Summary"].cell(1, 2).value
+        assert updated["AI Recommendations"].cell(2, 1).value == "High"
+        assert updated["AI Recommendations"].cell(2, 4).value == "Push protection disabled on 8 repos"
+    finally:
+        updated.close()

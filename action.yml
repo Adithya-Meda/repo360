@@ -119,14 +119,6 @@ runs:
         [ "$INPUT_COLLECT_BYPASS" = "true" ] && repo360 bypass "${COMMON_ARGS[@]}"
         true
 
-    - name: "Upload ChatOps Excel Report Artifact"
-      if: steps.parse.outputs.triggered == 'true' && steps.parse.outputs.mode == 'audit'
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-      with:
-        name: repo360-${{ steps.parse.outputs.command }}-run-${{ github.run_id }}
-        path: ${{ inputs.output_dir }}/*.xlsx
-        retention-days: ${{ inputs.retention_days }}
-
     - name: "Generate Copilot Executive Summary"
       if: steps.parse.outputs.triggered == 'true' && steps.parse.outputs.mode == 'audit'
       shell: bash
@@ -140,6 +132,14 @@ runs:
         COPILOT_MODEL: ${{ inputs.copilot_model }}
         SUMMARY_PATH: "${{ runner.temp }}/repo360-summary.md"
       run: python -m repo360.chatops.summarize_with_copilot
+
+    - name: "Upload ChatOps Excel Report Artifact"
+      if: steps.parse.outputs.triggered == 'true' && steps.parse.outputs.mode == 'audit'
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      with:
+        name: repo360-${{ steps.parse.outputs.command }}-run-${{ github.run_id }}
+        path: ${{ inputs.output_dir }}/*.xlsx
+        retention-days: ${{ inputs.retention_days }}
 
     - name: "Run Autonomous /go Remediation"
       if: steps.parse.outputs.triggered == 'true' && steps.parse.outputs.mode == 'go'
