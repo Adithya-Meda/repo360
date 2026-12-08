@@ -667,16 +667,59 @@ def _write_summary_to_workbooks(
                     ws.row_dimensions[row_idx].height = max(22, 16 * max(1, (len(action_str) // 58) + 1))
                     row_idx += 1
             else:
-                for line in cleaned.splitlines():
-                    if line.strip():
-                        c = ws.cell(row=row_idx, column=1, value=line.strip())
-                        c.font = body_font
-                        c.alignment = wrap_top
+                lines = [ln.rstrip() for ln in cleaned.splitlines()]
+                i = 0
+                while i < len(lines):
+                    ln = lines[i].strip()
+                    if not ln:
+                        i += 1
+                        continue
+                    if ln.startswith("#"):
+                        title_txt = ln.lstrip("#").strip().replace("**", "")
+                        ws.cell(row=row_idx, column=1, value=title_txt).font = section_font
                         row_idx += 1
+                        i += 1
+                        continue
+                    if ln.startswith("|") and "|" in ln[1:]:
+                        table_rows: List[List[str]] = []
+                        while i < len(lines) and lines[i].strip().startswith("|"):
+                            raw_cells = [c.strip().strip("`").replace("**", "") for c in lines[i].strip().strip("|").split("|")]
+                            if not all(set(c) <= {"-", ":", " "} for c in raw_cells):
+                                table_rows.append(raw_cells)
+                            i += 1
+                        if table_rows:
+                            for col, h in enumerate(table_rows[0], start=1):
+                                c = ws.cell(row=row_idx, column=col, value=h)
+                                c.font = header_font
+                                c.fill = header_fill
+                                c.border = cell_border
+                            row_idx += 1
+                            for r_i, r_vals in enumerate(table_rows[1:]):
+                                max_len = 1
+                                for col, val in enumerate(r_vals, start=1):
+                                    c = ws.cell(row=row_idx, column=col, value=_coerce_num(val))
+                                    c.font = body_font
+                                    c.alignment = wrap_top
+                                    c.border = cell_border
+                                    if r_i % 2 == 1:
+                                        c.fill = zebra_fill
+                                    max_len = max(max_len, len(val))
+                                ws.row_dimensions[row_idx].height = max(22, 16 * max(1, (max_len // 52) + 1))
+                                row_idx += 1
+                            row_idx += 1
+                        continue
+                    clean_ln = ln.replace("**", "").strip()
+                    c = ws.cell(row=row_idx, column=1, value=clean_ln)
+                    c.font = body_font
+                    c.alignment = wrap_top
+                    ws.row_dimensions[row_idx].height = max(20, 16 * max(1, (len(clean_ln) // 80) + 1))
+                    row_idx += 1
+                    i += 1
 
             ws.column_dimensions["A"].width = 24
             ws.column_dimensions["B"].width = 62
             ws.column_dimensions["C"].width = 54
+            ws.column_dimensions["D"].width = 54
             wb.save(wb_path)
             updated.append(wb_path)
         finally:
