@@ -198,8 +198,8 @@ def extract_workbook_digest(
         return wb_header or "No .xlsx workbooks were generated in the output directory."
 
     total_chars = sum(len(b) for b in sheet_blocks)
-    if total_chars > 5400 and len(sheet_blocks) > 1:
-        budget = max(350, 5400 // len(sheet_blocks))
+    if total_chars > 28000 and len(sheet_blocks) > 1:
+        budget = max(1200, 28000 // len(sheet_blocks))
         balanced: List[str] = []
         for block in sheet_blocks:
             if len(block) <= budget:
@@ -423,7 +423,7 @@ def _build_summary_prompt(command: str, digest: str, include_schema: bool = Fals
         f"- If a detail or metric is missing from the digest, omit it or state that it was not reported rather than guessing.\n"
         f"- Do NOT use emojis or state that AI insights were not enabled.\n\n"
         f"Below is the extracted digest from ALL sheets of the generated Excel report:\n\n"
-        f"{digest[:5600]}"
+        f"{digest[:28000]}"
     )
 
 
@@ -498,34 +498,54 @@ def _ensure_github_token_from_gh() -> None:
 
 
 def _generate_copilot_summary_via_cli(cli_path: str, prompt: str, model: str = "") -> str:
-    """Invoke `copilot -p` directly with a single-line prompt, safely handling Windows shell characters."""
-    single_line_prompt = " ".join(prompt.split())[:7000]
+    """Invoke `copilot -p` directly, using a temporary digest file when the prompt exceeds CLI arg limits."""
+    import tempfile
+
+    single_line_prompt = " ".join(prompt.split())
     env = os.environ.copy()
-    if sys.platform == "win32":
-        if cli_path.lower().endswith((".cmd", ".bat")):
-            ps1_sibling = Path(cli_path).with_suffix(".ps1")
-            if ps1_sibling.is_file():
-                cli_path = str(ps1_sibling)
-        env["REPO360_COPILOT_PROMPT"] = single_line_prompt.replace('"', "'")
-        ps_cmd = f'& \'{cli_path}\' -p "$env:REPO360_COPILOT_PROMPT"'
-        if model.strip():
-            ps_cmd += f" --model '{model.strip()}'"
-        cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps_cmd]
+
+    def _run_with_args(prompt_arg: str, extra_flags: Optional[List[str]] = None) -> subprocess.CompletedProcess[str]:
+        flags = list(extra_flags or [])
+        if sys.platform == "win32":
+            target_cli = cli_path
+            if target_cli.lower().endswith((".cmd", ".bat")):
+                ps1_sibling = Path(target_cli).with_suffix(".ps1")
+                if ps1_sibling.is_file():
+                    target_cli = str(ps1_sibling)
+            env["REPO360_COPILOT_PROMPT"] = prompt_arg.replace('"', "'")
+            extra_str = " ".join(f"'{f}'" for f in flags)
+            ps_cmd = f'& \'{target_cli}\' -p "$env:REPO360_COPILOT_PROMPT" {extra_str}'.strip()
+            if model.strip():
+                ps_cmd += f" --model '{model.strip()}'"
+            cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps_cmd]
+        else:
+            cmd = [cli_path, "-p", prompt_arg, *flags]
+            if model.strip():
+                cmd.extend(["--model", model.strip()])
+        return subprocess.run(
+            cmd,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=120,
+            check=False,
+        )
+
+    if len(single_line_prompt) <= 6500:
+        proc = _run_with_args(single_line_prompt)
     else:
-        cmd = [cli_path, "-p", single_line_prompt]
-        if model.strip():
-            cmd.extend(["--model", model.strip()])
-    proc = subprocess.run(
-        cmd,
-        env=env,
-        stdin=subprocess.DEVNULL,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=120,
-        check=False,
-    )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            digest_file = Path(tmpdir) / "repo360_digest.txt"
+            digest_file.write_text(prompt, encoding="utf-8")
+            short_prompt = (
+                f"Read the file {digest_file} and follow all instructions inside it exactly. "
+                "Return ONLY the requested JSON object."
+            )
+            proc = _run_with_args(short_prompt, ["--add-dir", tmpdir, "--allow-all-tools"])
+
     if proc.returncode != 0:
         err = (proc.stderr or proc.stdout or f"exit code {proc.returncode}").strip()
         raise RuntimeError(f"copilot CLI failed: {err}")
