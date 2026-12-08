@@ -249,6 +249,7 @@ def sanitize_workbooks_for_chatops(workbooks: List[Path]) -> None:
         "AI Remediation Engine",
         "AI Executive Risk & Governance",
     )
+    ai_col_prefixes = ("AI ", "AI-")
 
     for wb_path in workbooks:
         if not wb_path.exists():
@@ -260,32 +261,26 @@ def sanitize_workbooks_for_chatops(workbooks: List[Path]) -> None:
                     del wb[ai_title]
 
             for ws in wb.worksheets:
-                # Delete columns whose data cells contain AI-not-enabled placeholders (right-to-left)
-                cols_to_delete: List[int] = []
-                max_row_scan = min(ws.max_row, 50)
-                for col_idx in range(1, ws.max_column + 1):
-                    col_vals = [
-                        str(ws.cell(row=r, column=col_idx).value or "")
-                        for r in range(2, max_row_scan + 1)
-                    ]
-                    if any(
-                        v == "AI Not Enabled" or v.startswith("AI was not enabled for this run")
-                        for v in col_vals
-                    ):
-                        # Only delete as a column when it's a tabular column (not column 1 of a summary sheet)
-                        if col_idx > 1 and ws.max_column > 2:
-                            cols_to_delete.append(col_idx)
-                for col_idx in reversed(cols_to_delete):
-                    ws.delete_cols(col_idx, 1)
-
-                # Delete summary/narrative rows referencing disabled AI (bottom-to-top)
+                # 1. Delete rows referencing disabled AI (bottom-to-top, before any column edits)
                 rows_to_delete: List[int] = []
                 for row_idx in range(1, ws.max_row + 1):
                     row_vals = [str(ws.cell(row=row_idx, column=c).value or "") for c in range(1, min(ws.max_column, 6) + 1)]
                     if any(marker in val for val in row_vals for marker in ai_row_markers):
                         rows_to_delete.append(row_idx)
                 for row_idx in reversed(rows_to_delete):
+                    for m_range in list(ws.merged_cells.ranges):
+                        if m_range.min_row <= row_idx <= m_range.max_row:
+                            ws.unmerge_cells(str(m_range))
                     ws.delete_rows(row_idx, 1)
+
+                # 2. Delete ONLY tabular columns whose header explicitly starts with "AI " or "AI-"
+                cols_to_delete: List[int] = []
+                for col_idx in range(1, ws.max_column + 1):
+                    header_val = str(ws.cell(row=1, column=col_idx).value or "").strip()
+                    if header_val.startswith(ai_col_prefixes):
+                        cols_to_delete.append(col_idx)
+                for col_idx in reversed(cols_to_delete):
+                    ws.delete_cols(col_idx, 1)
 
             wb.save(wb_path)
         finally:

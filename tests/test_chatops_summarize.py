@@ -106,9 +106,15 @@ def test_sanitize_workbooks_for_chatops_removes_ai_artifacts(tmp_path: Path) -> 
     wb = Workbook()
     ws_sum = wb.active
     ws_sum.title = "Executive_Summary"
-    ws_sum.append(["Repositories Audited", 36])
-    ws_sum.append(["AI-Tailored Remediations Synthesized", 0])
-    ws_sum.append(["AI Executive Risk & Governance", "AI was not enabled for this run. Re-run with '--require-ai yes'."])
+    # Mirror real Executive_Summary layout starting at column B (col 2)
+    ws_sum.cell(row=5, column=2, value="Audit Metric")
+    ws_sum.cell(row=5, column=3, value="Value")
+    ws_sum.cell(row=6, column=2, value="Repositories Audited")
+    ws_sum.cell(row=6, column=3, value=36)
+    ws_sum.cell(row=7, column=2, value="AI-Tailored Remediations Synthesized")
+    ws_sum.cell(row=7, column=3, value=0)
+    ws_sum.cell(row=10, column=2, value="AI Executive Risk & Governance")
+    ws_sum.cell(row=11, column=2, value="AI was not enabled for this run. Re-run with '--require-ai yes'.")
 
     ws_ai = wb.create_sheet("AI_Recommendations", index=1)
     ws_ai.append(["Repository", "Finding"])
@@ -124,8 +130,10 @@ def test_sanitize_workbooks_for_chatops_removes_ai_artifacts(tmp_path: Path) -> 
     updated = load_workbook(xlsx_path)
     try:
         assert "AI_Recommendations" not in updated.sheetnames
-        sum_vals = [updated["Executive_Summary"].cell(r, 1).value for r in range(1, updated["Executive_Summary"].max_row + 1)]
-        assert sum_vals == ["Repositories Audited"]
+        assert updated["Executive_Summary"].cell(5, 2).value == "Audit Metric"
+        assert updated["Executive_Summary"].cell(6, 2).value == "Repositories Audited"
+        assert updated["Executive_Summary"].cell(6, 3).value == 36
+        assert updated["Executive_Summary"].max_row == 6
         det_headers = [updated["Repo_Admin_Findings"].cell(1, c).value for c in range(1, updated["Repo_Admin_Findings"].max_column + 1)]
         assert det_headers == ["Repository", "Status"]
     finally:
