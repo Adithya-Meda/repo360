@@ -813,6 +813,13 @@ def _run_scan_with_copilot(command: str, runner: Callable[[], int]) -> int:
             output_dir=Path(known.output_dir or "./repo360-output"),
             model=copilot_model,
         )
+    elif exit_code == 0 and (known.external_ai or "").strip().lower() == "yes":
+        from .chatops.summarize_with_copilot import run_cli_external_ai_summary
+
+        run_cli_external_ai_summary(
+            command=command,
+            output_dir=Path(known.output_dir or "./repo360-output"),
+        )
     return exit_code
 
 

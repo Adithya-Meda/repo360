@@ -515,6 +515,46 @@ def run_cli_copilot_summary(command: str, output_dir: Path, model: str = "") -> 
     return summary_file
 
 
+def run_cli_external_ai_summary(command: str, output_dir: Path) -> Optional[Path]:
+    """Generate and print an External AI Executive Summary for a local CLI scan."""
+    from repo360.credentials import resolve_runtime_credentials
+
+    creds = resolve_runtime_credentials()
+    provider = str(creds.get("llm_provider") or "").strip().lower()
+    model = str(creds.get("llm_model") or "").strip()
+    api_key = str(creds.get("llm_api_key") or "").strip()
+
+    digest = extract_workbook_digest(output_dir)
+    workbooks = sorted(output_dir.glob("*.xlsx"))
+    try:
+        ai_raw, ai_engine_label = generate_external_ai_summary(
+            command=command,
+            digest=digest,
+            api_key=api_key,
+            model=model,
+            provider=provider,
+        )
+    except Exception as exc:  # noqa: BLE001
+        print(f"[WARN] External AI Executive Summary skipped ({exc}).")
+        return None
+
+    markdown = render_structured_markdown(
+        command=command,
+        raw_ai_output=ai_raw,
+        workbooks=workbooks,
+        run_url="",
+        artifact_name="",
+        actor="",
+        ai_engine=ai_engine_label,
+        summary_target="cli",
+    )
+    summary_file = output_dir / f"repo360_{command}_summary.md"
+    summary_file.write_text(markdown, encoding="utf-8")
+    print(f"\n{markdown}")
+    print(f"Saved External AI Executive Summary: {summary_file}")
+    return summary_file
+
+
 def main() -> int:
     """Generate summary.md from Repo360 output using GitHub Copilot or an external AI provider."""
     command = os.environ.get("REPO360_COMMAND", "audit")
