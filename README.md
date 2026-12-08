@@ -82,26 +82,50 @@ Core audit permissions are **read-only**. Add write permissions only if using `/
 
 | Method | Use Case |
 | :--- | :--- |
-| **[Method 1: Local CLI](#method-1-local-cli)** | Ad-hoc local scans & Excel reports |
+| **[Method 1: Repo360 ChatOps](#method-1-repo360-chatops-github-copilot--issue-slash-commands)** | Issue slash commands with Copilot |
 | **[Method 2: GitHub Actions](#method-2-github-actions-scheduled--manual-cicd)** | Scheduled or manual CI/CD audits |
-| **[Method 3: Repo360 ChatOps](#method-3-repo360-chatops-github-copilot--issue-slash-commands)** | Issue slash commands with Copilot |
+| **[Method 3: Local CLI](#method-3-local-cli)** | Ad-hoc local scans & Excel reports |
 
-### Method 1: Local CLI
+### Method 1: Repo360 ChatOps (GitHub Copilot + Issue Slash Commands)
 
-1. **Install:**
-   ```bash
-   pipx install git+https://github.com/Adithya-Meda/repo360.git
-   ```
-2. **Configure (one-time):**
-   ```bash
-   repo360 setup --org <your-org>
-   ```
-3. **Run:**
-   ```bash
-   repo360 audit
-   repo360 dora --org OrgAlpha,OrgBeta
-   repo360 audit --require-ai yes # Optional external AI insights
-   ```
+1. In your hub repository **Settings &rarr; Secrets and variables &rarr; Actions**, add:
+   - `REPO360_APP_ID` *(Variable)*
+   - `REPO360_APP_PRIVATE_KEY` *(Secret)*
+   - `REPO360_ORG` *(Variable, optional — omit to auto-discover all installed orgs)*
+   - `COPILOT_MODEL` *(Variable, optional — uses Copilot default if omitted)*
+2. Add `.github/workflows/chatops.yml`:
+
+```yaml
+name: "Repo360 ChatOps"
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  issues: write
+  copilot-requests: write
+
+jobs:
+  chatops:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: Adithya-Meda/repo360@main
+        with:
+          app_id: ${{ vars.REPO360_APP_ID }}
+          private_key: ${{ secrets.REPO360_APP_PRIVATE_KEY }}
+          org: ${{ vars.REPO360_ORG }}
+          copilot_model: ${{ vars.COPILOT_MODEL }}
+```
+
+3. Comment on any Issue in that repository (available to `OWNER`, `MEMBER`, and `COLLABORATOR`; `/admin` additionally verifies per-target `admin` rights):
+
+```text
+/all --org MyOrg
+/go add codeowners for my-repo with * @org-admin, /scripts/ @platform-team
+/admin set actions retention to 90 days on my-repo and add dependabot config on my-repo dry run
+```
 
 ---
 
@@ -162,46 +186,22 @@ jobs:
 
 ---
 
-### Method 3: Repo360 ChatOps (GitHub Copilot + Issue Slash Commands)
+### Method 3: Local CLI
 
-1. In your hub repository **Settings &rarr; Secrets and variables &rarr; Actions**, add:
-   - `REPO360_APP_ID` *(Variable)*
-   - `REPO360_APP_PRIVATE_KEY` *(Secret)*
-   - `REPO360_ORG` *(Variable, optional — omit to auto-discover all installed orgs)*
-   - `COPILOT_MODEL` *(Variable, optional — uses Copilot default if omitted)*
-2. Add `.github/workflows/chatops.yml`:
-
-```yaml
-name: "Repo360 ChatOps"
-
-on:
-  issue_comment:
-    types: [created]
-
-permissions:
-  contents: read
-  issues: write
-  copilot-requests: write
-
-jobs:
-  chatops:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: Adithya-Meda/repo360@main
-        with:
-          app_id: ${{ vars.REPO360_APP_ID }}
-          private_key: ${{ secrets.REPO360_APP_PRIVATE_KEY }}
-          org: ${{ vars.REPO360_ORG }}
-          copilot_model: ${{ vars.COPILOT_MODEL }}
-```
-
-3. Comment on any Issue in that repository (available to `OWNER`, `MEMBER`, and `COLLABORATOR`; `/admin` additionally verifies per-target `admin` rights):
-
-```text
-/all --org MyOrg
-/go add codeowners for my-repo with * @org-admin, /scripts/ @platform-team
-/admin set actions retention to 90 days on my-repo and add dependabot config on my-repo dry run
-```
+1. **Install:**
+   ```bash
+   pipx install git+https://github.com/Adithya-Meda/repo360.git
+   ```
+2. **Configure (one-time):**
+   ```bash
+   repo360 setup --org <your-org>
+   ```
+3. **Run:**
+   ```bash
+   repo360 audit
+   repo360 dora --org OrgAlpha,OrgBeta
+   repo360 audit --require-ai yes # Optional external AI insights
+   ```
 
 ---
 
