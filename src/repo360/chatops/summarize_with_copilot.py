@@ -399,7 +399,11 @@ async def generate_copilot_summary(command: str, digest: str, model: str) -> str
     from copilot import CopilotClient, PermissionHandler  # type: ignore[import-not-found]
     from copilot.session_events import AssistantMessageData  # type: ignore[import-not-found]
 
-    client = CopilotClient()
+    cli_path = ensure_copilot_cli()
+    try:
+        client = CopilotClient({"cli_path": cli_path}) if cli_path else CopilotClient()
+    except TypeError:
+        client = CopilotClient()
     await client.start()
     try:
         session_kwargs: Dict[str, Any] = {
@@ -485,7 +489,11 @@ def run_cli_copilot_summary(command: str, output_dir: Path, model: str = "") -> 
 
     digest = extract_workbook_digest(output_dir)
     workbooks = sorted(output_dir.glob("*.xlsx"))
-    ai_raw = asyncio.run(generate_copilot_summary(command, digest, model))
+    try:
+        ai_raw = asyncio.run(generate_copilot_summary(command, digest, model))
+    except Exception as exc:  # noqa: BLE001
+        print(f"[WARN] Copilot Executive Summary skipped ({exc}).")
+        return None
     if not ai_raw:
         print("[WARN] GitHub Copilot returned an empty summary.")
         return None
