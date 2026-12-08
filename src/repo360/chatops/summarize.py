@@ -9,7 +9,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from openpyxl import load_workbook
 
@@ -112,6 +112,30 @@ def extract_workbook_digest(
     if not target_workbooks:
         return "No .xlsx workbooks were generated in the output directory."
 
+    from collections import Counter
+
+    priority_tokens = {
+        "critical",
+        "high",
+        "fail",
+        "at risk",
+        "high waste",
+        "warn",
+        "warning",
+        "medium",
+    }
+    status_tokens = priority_tokens | {
+        "low",
+        "pass",
+        "active",
+        "moderate",
+        "dormant",
+        "inactive",
+        "elite",
+        "moderate waste",
+        "optimized",
+    }
+
     sections: List[str] = []
     for wb_path in target_workbooks:
         try:
@@ -126,19 +150,46 @@ def extract_workbook_digest(
                     continue
                 ws = wb[sheet_name]
                 max_rows = MAX_ROWS_SUMMARY_SHEET if sheet_idx == 0 else MAX_ROWS_DETAIL_SHEET
-                rows_preview: List[str] = []
-                for idx, row in enumerate(ws.iter_rows(values_only=True)):
-                    if idx >= max_rows:
-                        break
+                all_rows: List[Tuple[str, bool]] = []
+                status_counts: Counter[str] = Counter()
+                for row in ws.iter_rows(values_only=True):
                     cells = [
                         ("" if c is None else str(c).replace("\n", " ").strip()[:100])
                         for c in row[:MAX_COLS_PER_ROW]
                     ]
                     non_empty = [c for c in cells if c]
-                    if non_empty:
-                        rows_preview.append(" | ".join(non_empty))
-                if rows_preview:
-                    sections.append(f"**Sheet: {sheet_name}**\n" + "\n".join(rows_preview))
+                    if not non_empty:
+                        continue
+                    row_line = " | ".join(non_empty)
+                    is_priority = False
+                    for c in non_empty:
+                        c_low = c.lower()
+                        if c_low in status_tokens:
+                            status_counts[c] += 1
+                        if c_low in priority_tokens:
+                            is_priority = True
+                    all_rows.append((row_line, is_priority))
+
+                if not all_rows:
+                    continue
+                if len(all_rows) <= max_rows:
+                    rows_preview = [line for line, _ in all_rows]
+                else:
+                    header_lines = [line for line, _ in all_rows[:12]]
+                    priority_lines = [line for line, prio in all_rows[12:] if prio][:15]
+                    seen_lines = set(header_lines)
+                    combined = list(header_lines)
+                    for pl in priority_lines:
+                        if pl not in seen_lines:
+                            combined.append(pl)
+                            seen_lines.add(pl)
+                    stats_line = f"[Full-sheet summary: {len(all_rows)} total rows"
+                    if status_counts:
+                        top_counts = ", ".join(f"{k}={v}" for k, v in status_counts.most_common(8))
+                        stats_line += f"; status counts: {top_counts}"
+                    stats_line += "]"
+                    rows_preview = [stats_line, *combined]
+                sections.append(f"**Sheet: {sheet_name}**\n" + "\n".join(rows_preview))
         finally:
             wb.close()
 
