@@ -740,7 +740,7 @@ def run_wizard(
     print(f"  Installation ID:  {installation_id or 'Auto-discovered at runtime'}")
     print(f"  Private Key:      {key_path}")
     print(f"  Configuration:    {cfg_path}")
-    ai_status = f"{llm_provider.upper()} ({llm_model})" if llm_enabled else "DISABLED"
+    ai_status = _format_ai_setup_status(llm_provider, llm_model, llm_enabled)
     print(f"  AI Remediation:   {ai_status}")
     print("-" * 65)
     print("  Zero manual configuration files required!")
@@ -795,6 +795,14 @@ def _prompt_domain(default_domain: str = "https://github.com") -> str:
         eof_default="",
     ).strip()
     return _normalize_github_domain(custom_domain or default_domain)
+
+
+def _format_ai_setup_status(llm_provider: str, llm_model: str, llm_enabled: bool) -> str:
+    """Format AI setup status line without empty parentheses when model is default."""
+    if not llm_enabled:
+        return "DISABLED"
+    clean_model = (llm_model or "").strip()
+    return f"{llm_provider.upper()} ({clean_model})" if clean_model else f"{llm_provider.upper()} (Default)"
 
 
 def _prompt_ai_configuration(default_model: str = "") -> tuple[str, str, str, bool]:
@@ -1076,7 +1084,7 @@ def run_manual_setup(github_domain: str = "", org_name: str = "", ai_model: str 
         llm_enabled=llm_enabled,
     )
 
-    ai_status = f"{llm_provider.upper()} ({llm_model})" if llm_enabled else "DISABLED"
+    ai_status = _format_ai_setup_status(llm_provider, llm_model, llm_enabled)
     print("\n" + "=" * 65)
     print("  MANUAL SETUP COMPLETE")
     print("=" * 65)
