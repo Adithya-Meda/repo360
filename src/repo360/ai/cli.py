@@ -22,15 +22,17 @@ def add_ai_cli_arguments(
     parser: argparse.ArgumentParser,
     help_text: Optional[str] = None,
 ) -> None:
-    """Register unified '--require-ai {yes,no}' option (default: no) on a subcommand parser."""
+    """Register unified '--external-ai {yes,no}' option (alias: '--require-ai', default: no)."""
     parser.add_argument(
+        "--external-ai",
         "--require-ai",
+        dest="external_ai",
         nargs="?",
         const=True,
         default=False,
         type=parse_yes_no,
         metavar="{yes,no}",
-        help=help_text or "AI insights: yes or no (default: no; skips AI remediation suggestions).",
+        help=help_text or "External AI insights: yes or no (default: no; skips AI remediation suggestions).",
     )
 
 
@@ -38,6 +40,6 @@ def resolve_ai_cli_flag(
     args: argparse.Namespace,
     parser: Optional[argparse.ArgumentParser] = None,
 ) -> bool:
-    """Resolve effective AI enablement from parsed '--require-ai' CLI option."""
+    """Resolve effective external AI enablement from parsed '--external-ai' (or '--require-ai') CLI option."""
     del parser
-    return bool(getattr(args, "require_ai", False))
+    return bool(getattr(args, "external_ai", getattr(args, "require_ai", False)))

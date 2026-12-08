@@ -1678,10 +1678,10 @@ def init_ai_engine(
 
     if not llm_enabled:
         if require_ai:
-            raise RuntimeError("--require-ai was specified but AI engine is disabled or not configured.")
+            raise RuntimeError("--external-ai was specified but AI engine is disabled or not configured.")
         if ai_engine.disabled_by_cli and verify:
             active_log.info(
-                "AI Remediation Engine: NOT ENABLED (--require-ai no). "
+                "AI Remediation Engine: NOT ENABLED (--external-ai no). "
                 "AI remediation suggestions will be omitted."
             )
         return ai_engine
@@ -1700,11 +1700,11 @@ def init_ai_engine(
         if require_ai:
             if not ai_model:
                 raise RuntimeError(
-                    "--require-ai was specified but no AI model is configured. "
+                    "--external-ai was specified but no AI model is configured. "
                     "Please configure an AI model via 'repo360 setup', ~/.repo360/config.json, or AI_MODEL environment variable."
                 )
             offline_reason = ai_engine.init_error or f"{key_hint} not configured"
-            raise RuntimeError(f"--require-ai was specified but AI engine is disabled or not configured ({offline_reason}).")
+            raise RuntimeError(f"--external-ai was specified but AI engine is disabled or not configured ({offline_reason}).")
 
         offline_reason = ai_engine.init_error or (
             "No AI model selected. Model must be explicitly configured."
@@ -1715,7 +1715,7 @@ def init_ai_engine(
             active_log.warning(
                 "AI Remediation Engine: NOT ENABLED / OFFLINE (%s). "
                 "AI remediation suggestions will be omitted. "
-                "To enable AI-tailored outputs, run 'repo360 setup' or configure %s and pass '--require-ai yes'.",
+                "To enable AI-tailored outputs, run 'repo360 setup' or configure %s and pass '--external-ai yes'.",
                 offline_reason,
                 key_hint,
             )
@@ -1750,6 +1750,6 @@ def init_ai_engine(
                 reason,
             )
             if require_ai:
-                raise RuntimeError(f"--require-ai was specified but AI engine is offline: {reason}")
+                raise RuntimeError(f"--external-ai was specified but AI engine is offline: {reason}")
 
     return ai_engine

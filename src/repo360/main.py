@@ -777,12 +777,12 @@ def _run_scan_with_copilot(command: str, runner: Callable[[], int]) -> int:
     pre.add_argument("--output-dir", default="./repo360-output")
     pre.add_argument("--copilot-summary", action="store_true")
     pre.add_argument("--copilot-model", default="")
-    pre.add_argument("--require-ai", nargs="?", const="yes", default="")
+    pre.add_argument("--external-ai", "--require-ai", dest="external_ai", nargs="?", const="yes", default="")
     known, _ = pre.parse_known_args(sys.argv[1:])
 
     use_copilot = bool(known.copilot_summary)
     copilot_model = known.copilot_model or ""
-    if not use_copilot and (known.require_ai or "").strip().lower() != "yes":
+    if not use_copilot and (known.external_ai or "").strip().lower() != "yes":
         cfg_file = Path.home() / ".repo360" / "config.json"
         if cfg_file.is_file():
             try:

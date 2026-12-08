@@ -477,7 +477,7 @@ def test_init_ai_engine_overrides() -> None:
     eng = init_ai_engine(no_ai=True)
     assert eng.enabled is False
 
-    with pytest.raises(RuntimeError, match="--require-ai"):
+    with pytest.raises(RuntimeError, match="--external-ai"):
         init_ai_engine(require_ai=True, no_ai=True)
 
 
@@ -951,7 +951,7 @@ def test_init_ai_engine_fails_fast_when_require_ai_without_model():
         "llm_api_key": "some-key",
         "llm_enabled": True,
     }
-    with pytest.raises(RuntimeError, match="--require-ai was specified but no AI model is configured"):
+    with pytest.raises(RuntimeError, match="--external-ai was specified but no AI model is configured"):
         init_ai_engine(require_ai=True, creds=creds_no_model)
 
 

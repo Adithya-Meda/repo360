@@ -75,7 +75,7 @@ def map_concurrent(
 
 AI_NOT_ENABLED_LABEL = "AI Not Enabled"
 AI_NOT_ENABLED_MESSAGE = (
-    "AI was not enabled for this run. Re-run with '--require-ai yes' "
+    "AI was not enabled for this run. Re-run with '--external-ai yes' "
     "to generate AI remediation suggestions."
 )
 AI_DISCLAIMER_NOTE = (
@@ -155,7 +155,7 @@ def format_ai_scorecard_status(
         or os.environ.get("REPO360_COPILOT_SUMMARY_ACTIVE") == "1"
     ):
         return f"{green}COPILOT SUMMARY (Executive Summary via GitHub Copilot){reset}"
-    return f"{yellow}NOT ENABLED (AI remediation skipped; re-run with '--require-ai yes' to enable){reset}"
+    return f"{yellow}NOT ENABLED (AI remediation skipped; re-run with '--external-ai yes' to enable){reset}"
 
 
 def run_concurrent_ai(
