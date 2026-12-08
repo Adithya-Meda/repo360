@@ -145,6 +145,14 @@ inputs:
     description: "Generate a GitHub Copilot Executive Summary in the workflow summary for scheduled/manual runs ('true' or 'false', requires copilot-requests: write)"
     required: false
     default: "false"
+  features:
+    description: "Optional scope shorthand ('All', 'Audit', 'Activity', 'Runners', 'FinOps', 'DORA', 'Bypass', or comma-separated modules)"
+    required: false
+    default: ""
+  ai_mode:
+    description: "Optional AI mode shorthand ('Copilot', 'BYOK', 'None')"
+    required: false
+    default: ""
   gemini_api_key:
     description: "Legacy alias for ai_api_key"
     required: false
@@ -192,6 +200,9 @@ runs:
       shell: bash
       env:
         INPUT_MODE: ${{ inputs.execution_mode }}
+        INPUT_AI_MODE: ${{ inputs.ai_mode }}
+        INPUT_COPILOT_SUMMARY: ${{ inputs.copilot_summary }}
+        INPUT_REQUIRE_AI: ${{ inputs.require_ai }}
         EVENT_NAME: ${{ github.event_name }}
       run: |
         MODE="$(printf '%s' "${INPUT_MODE:-auto}" | tr '[:upper:]' '[:lower:]')"
@@ -209,7 +220,36 @@ runs:
             exit 1
             ;;
         esac
-        echo "mode=$MODE" >> "$GITHUB_OUTPUT"
+
+        AI_MODE_VAL="$(printf '%s' "${INPUT_AI_MODE:-}" | tr '[:upper:]' '[:lower:]')"
+        case "$AI_MODE_VAL" in
+          copilot)
+            COPILOT_SUM="true"
+            REQ_AI="no"
+            ;;
+          byok|external)
+            COPILOT_SUM="false"
+            REQ_AI="yes"
+            ;;
+          none)
+            COPILOT_SUM="false"
+            REQ_AI="no"
+            ;;
+          "")
+            COPILOT_SUM="$(printf '%s' "${INPUT_COPILOT_SUMMARY:-false}" | tr '[:upper:]' '[:lower:]')"
+            REQ_AI="$(printf '%s' "${INPUT_REQUIRE_AI:-no}" | tr '[:upper:]' '[:lower:]')"
+            ;;
+          *)
+            echo "Error: Invalid ai_mode '$INPUT_AI_MODE'. Expected 'Copilot', 'BYOK', or 'None'." >&2
+            exit 1
+            ;;
+        esac
+
+        {
+          echo "mode=$MODE"
+          echo "copilot_summary=$COPILOT_SUM"
+          echo "require_ai=$REQ_AI"
+        } >> "$GITHUB_OUTPUT"
 
     # ── ChatOps Mode (issue_comment / Copilot-first) ─────────────────────────
     - name: "Set up Python (ChatOps)"
@@ -398,7 +438,8 @@ runs:
         INPUT_ORG: ${{ inputs.org }}
         INPUT_OUTPUT_DIR: ${{ inputs.output_dir }}
         INPUT_LOOKBACK_DAYS: ${{ inputs.lookback_days }}
-        INPUT_REQUIRE_AI: ${{ inputs.require_ai }}
+        INPUT_REQUIRE_AI: ${{ steps.route.outputs.require_ai }}
+        INPUT_FEATURES: ${{ inputs.features }}
         INPUT_COLLECT_AUDIT: ${{ inputs.collect_audit }}
         INPUT_RUN_AUDIT: ${{ inputs.run_audit }}
         INPUT_COLLECT_ACTIVITY: ${{ inputs.collect_activity }}
@@ -422,6 +463,21 @@ runs:
         is_true() {
           [ "$(printf '%s' "${1:-false}" | tr '[:upper:]' '[:lower:]')" = "true" ]
         }
+
+        if [ -n "$INPUT_FEATURES" ]; then
+          FEAT_NORM=",$(printf '%s' "$INPUT_FEATURES" | tr '[:upper:]' '[:lower:]' | tr -d ' '),"
+          case "$FEAT_NORM" in *",all,"*)
+            INPUT_COLLECT_AUDIT="true"; INPUT_COLLECT_ACTIVITY="true"; INPUT_COLLECT_RUNNERS="true"
+            INPUT_COLLECT_FINOPS="true"; INPUT_COLLECT_DORA="true"; INPUT_COLLECT_BYPASS="true"
+            ;;
+          esac
+          case "$FEAT_NORM" in *",audit,"*) INPUT_COLLECT_AUDIT="true" ;; esac
+          case "$FEAT_NORM" in *",activity,"*) INPUT_COLLECT_ACTIVITY="true" ;; esac
+          case "$FEAT_NORM" in *",runners,"*) INPUT_COLLECT_RUNNERS="true" ;; esac
+          case "$FEAT_NORM" in *",finops,"*) INPUT_COLLECT_FINOPS="true" ;; esac
+          case "$FEAT_NORM" in *",dora,"*) INPUT_COLLECT_DORA="true" ;; esac
+          case "$FEAT_NORM" in *",bypass,"*) INPUT_COLLECT_BYPASS="true" ;; esac
+        fi
 
         REQUIRE_AI_VAL="$(printf '%s' "${INPUT_REQUIRE_AI:-no}" | tr '[:upper:]' '[:lower:]')"
         case "$REQUIRE_AI_VAL" in
@@ -510,7 +566,7 @@ runs:
 
         if [ "$FEATURE_COUNT" -eq 0 ]; then
           echo "INFO: No collection features enabled. Set at least one feature flag to 'true' (e.g. collect_audit: 'true')."
-        elif [ -n "$GITHUB_STEP_SUMMARY" ] && [ "${{ inputs.copilot_summary }}" != "true" ] && [ "$REQUIRE_AI_VAL" != "yes" ]; then
+        elif [ -n "$GITHUB_STEP_SUMMARY" ] && [ "${{ steps.route.outputs.copilot_summary }}" != "true" ] && [ "$REQUIRE_AI_VAL" != "yes" ]; then
           {
             echo "## Repo360 Platform Execution Summary"
             echo ""
@@ -535,20 +591,20 @@ runs:
         if-no-files-found: ignore
 
     - name: "Set up Node.js for Copilot Summary"
-      if: steps.route.outputs.mode == 'audit' && inputs.copilot_summary == 'true'
+      if: steps.route.outputs.mode == 'audit' && steps.route.outputs.copilot_summary == 'true'
       uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
       with:
         node-version: "22"
 
     - name: "Install Copilot Dependencies (Audit Summary)"
-      if: steps.route.outputs.mode == 'audit' && inputs.copilot_summary == 'true'
+      if: steps.route.outputs.mode == 'audit' && steps.route.outputs.copilot_summary == 'true'
       shell: bash
       run: |
         npm install -g @github/copilot
         python -m pip install "${{ github.action_path }}[chatops]"
 
     - name: "Write Executive Summary (GitHub Copilot)"
-      if: steps.route.outputs.mode == 'audit' && inputs.copilot_summary == 'true'
+      if: steps.route.outputs.mode == 'audit' && steps.route.outputs.copilot_summary == 'true'
       shell: bash
       env:
         GITHUB_TOKEN: ${{ inputs.github_token }}
@@ -566,7 +622,7 @@ runs:
         cat "$SUMMARY_PATH" >> "$GITHUB_STEP_SUMMARY"
 
     - name: "Write Executive Summary (External AI)"
-      if: steps.route.outputs.mode == 'audit' && inputs.copilot_summary != 'true' && inputs.require_ai == 'yes'
+      if: steps.route.outputs.mode == 'audit' && steps.route.outputs.copilot_summary != 'true' && steps.route.outputs.require_ai == 'yes'
       shell: bash
       env:
         REPO360_COMMAND: "audit"

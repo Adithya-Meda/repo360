@@ -157,13 +157,8 @@ jobs:
         with:
           app_id: ${{ vars.REPO360_APP_ID }}
           private_key: ${{ secrets.REPO360_APP_PRIVATE_KEY }}
-          collect_audit: "true"
-          collect_activity: "true"
-          collect_runners: "true"
-          collect_finops: "true"
-          collect_dora: "true"
-          collect_bypass: "true"
-          copilot_summary: "true" # GitHub Copilot Executive Summary (or set require_ai: "yes" + ai_api_key for BYOK)
+          features: All
+          ai_mode: Copilot # Or set ai_mode: BYOK with ai_api_key: ${{ secrets.AI_API_KEY }}
 ```
 
 > [!TIP]
@@ -176,7 +171,9 @@ jobs:
 | :--- | :--- | :--- |
 | `app_id`, `private_key` | GitHub App ID and RSA private key | *Required* |
 | `org` | Comma-separated org filter (`""` = all installed orgs) | `""` |
-| `collect_audit`, `collect_activity`, `collect_runners`, `collect_finops`, `collect_dora`, `collect_bypass` | Enable modules (`"true"` / `"false"`) | `"false"` |
+| `features` | Scope shorthand (`"All"`, `"Audit"`, `"Activity"`, `"Runners"`, `"FinOps"`, `"DORA"`, `"Bypass"`) | `""` |
+| `ai_mode` | AI engine shorthand (`"Copilot"`, `"BYOK"`, `"None"`) | `""` |
+| `collect_audit`, `collect_activity`, `collect_runners`, `collect_finops`, `collect_dora`, `collect_bypass` | Enable individual modules (`"true"` / `"false"`) | `"false"` |
 | `lookback_days` | Lookback window in days (`"1"`-`"400"`) | `"90"` |
 | `include_archived` | Include archived repos (`"true"` / `"false"`) | `"false"` |
 | `workers` | Concurrent worker threads (`"0"`-`"32"`) | `"0"` |
