@@ -85,7 +85,7 @@ def write_github_outputs(parsed: ParsedCommand, output_path: str) -> None:
     for key, val in parsed.flags.items():
         single_lines.append(f"{key}={val}")
 
-    with open(output_path, "a", encoding="utf-8") as fh:
+    with open(output_path, "a", encoding="utf-8", newline="\n") as fh:
         fh.write("\n".join(single_lines) + "\n")
         fh.write("comment_rest<<__REPO360_EOF__\n")
         fh.write(parsed.comment_rest + "\n")

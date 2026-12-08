@@ -350,13 +350,13 @@ def test_audit_cli_rejects_invalid_require_ai_value(monkeypatch) -> None:
 
 
 def test_action_yml_defines_chatops_inputs_and_subcommands() -> None:
-    """Verify ChatOps action.yml exposes core inputs and passes --require-ai no to all subcommands."""
+    """Verify ChatOps action.yml exposes core inputs and invokes all scan subcommands."""
     from pathlib import Path
 
     action_text = Path(__file__).resolve().parent.parent.joinpath("action.yml").read_text(encoding="utf-8")
     for key in ("app_id:", "private_key:", "github_token:", "copilot_model:"):
         assert key in action_text
-    assert "--require-ai no" in action_text
+    assert "--output-dir" in action_text
     for subcmd in ("audit", "activity", "runners", "finops", "dora", "bypass"):
         assert f"repo360 {subcmd}" in action_text
 
