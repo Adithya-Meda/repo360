@@ -525,7 +525,7 @@ def _write_summary_to_workbooks(
     ai_engine: str,
 ) -> List[Path]:
     """Write the structured AI Executive Summary directly into each generated .xlsx workbook."""
-    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 
     parsed: Optional[Dict[str, Any]] = None
     cleaned = (raw_ai_output or "").strip()
@@ -543,9 +543,19 @@ def _write_summary_to_workbooks(
     updated: List[Path] = []
     header_font = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
     header_fill = PatternFill("solid", fgColor="1F497D")
+    zebra_fill = PatternFill("solid", fgColor="F7F9FC")
     section_font = Font(name="Calibri", size=11, bold=True, color="1F497D")
     body_font = Font(name="Calibri", size=10)
+    bold_body = Font(name="Calibri", size=10, bold=True)
     wrap_top = Alignment(vertical="top", wrap_text=True)
+    thin_side = Side(style="thin", color="D9D9D9")
+    cell_border = Border(left=thin_side, right=thin_side, top=thin_side, bottom=thin_side)
+
+    def _coerce_num(val: Any) -> Any:
+        s = str(val).strip()
+        if s.isdigit():
+            return int(s)
+        return s
 
     for wb_path in workbooks:
         if not wb_path.is_file():
@@ -570,10 +580,17 @@ def _write_summary_to_workbooks(
                     c = ws.cell(row=row_idx, column=col, value=h)
                     c.font = header_font
                     c.fill = header_fill
+                    c.border = cell_border
                 row_idx += 1
-                for item in parsed.get("key_metrics") or []:
-                    ws.cell(row=row_idx, column=1, value=str(item.get("metric", ""))).font = body_font
-                    ws.cell(row=row_idx, column=2, value=str(item.get("value", ""))).font = body_font
+                for idx, item in enumerate(parsed.get("key_metrics") or []):
+                    c1 = ws.cell(row=row_idx, column=1, value=str(item.get("metric", "")))
+                    c2 = ws.cell(row=row_idx, column=2, value=_coerce_num(item.get("value", "")))
+                    for c in (c1, c2):
+                        c.font = body_font
+                        c.alignment = wrap_top
+                        c.border = cell_border
+                        if idx % 2 == 1:
+                            c.fill = zebra_fill
                     row_idx += 1
 
                 row_idx += 1
@@ -583,25 +600,46 @@ def _write_summary_to_workbooks(
                     c = ws.cell(row=row_idx, column=col, value=h)
                     c.font = header_font
                     c.fill = header_fill
+                    c.border = cell_border
                 row_idx += 1
-                for item in parsed.get("top_risks") or []:
-                    ws.cell(row=row_idx, column=1, value=str(item.get("severity", ""))).font = body_font
-                    c2 = ws.cell(row=row_idx, column=2, value=str(item.get("finding", "")))
+                for idx, item in enumerate(parsed.get("top_risks") or []):
+                    finding = str(item.get("finding", ""))
+                    impact = str(item.get("impact", ""))
+                    c1 = ws.cell(row=row_idx, column=1, value=str(item.get("severity", "")))
+                    c2 = ws.cell(row=row_idx, column=2, value=finding)
+                    c3 = ws.cell(row=row_idx, column=3, value=impact)
+                    c1.font = bold_body
                     c2.font = body_font
-                    c2.alignment = wrap_top
-                    c3 = ws.cell(row=row_idx, column=3, value=str(item.get("impact", "")))
                     c3.font = body_font
-                    c3.alignment = wrap_top
+                    for c in (c1, c2, c3):
+                        c.alignment = wrap_top
+                        c.border = cell_border
+                        if idx % 2 == 1:
+                            c.fill = zebra_fill
+                    ws.row_dimensions[row_idx].height = max(22, 16 * max(1, (max(len(finding), len(impact)) // 52) + 1))
                     row_idx += 1
 
                 row_idx += 1
                 ws.cell(row=row_idx, column=1, value="Recommended Remediations").font = section_font
                 row_idx += 1
+                for col, h in enumerate(("#", "Recommended Action"), start=1):
+                    c = ws.cell(row=row_idx, column=col, value=h)
+                    c.font = header_font
+                    c.fill = header_fill
+                    c.border = cell_border
+                row_idx += 1
                 for idx, action in enumerate(parsed.get("recommended_actions") or [], start=1):
-                    ws.cell(row=row_idx, column=1, value=f"{idx}.").font = body_font
-                    c2 = ws.cell(row=row_idx, column=2, value=str(action))
+                    action_str = str(action)
+                    c1 = ws.cell(row=row_idx, column=1, value=idx)
+                    c2 = ws.cell(row=row_idx, column=2, value=action_str)
+                    c1.font = bold_body
                     c2.font = body_font
-                    c2.alignment = wrap_top
+                    for c in (c1, c2):
+                        c.alignment = wrap_top
+                        c.border = cell_border
+                        if idx % 2 == 0:
+                            c.fill = zebra_fill
+                    ws.row_dimensions[row_idx].height = max(22, 16 * max(1, (len(action_str) // 58) + 1))
                     row_idx += 1
             else:
                 for line in cleaned.splitlines():
@@ -611,9 +649,9 @@ def _write_summary_to_workbooks(
                         c.alignment = wrap_top
                         row_idx += 1
 
-            ws.column_dimensions["A"].width = 28
-            ws.column_dimensions["B"].width = 60
-            ws.column_dimensions["C"].width = 50
+            ws.column_dimensions["A"].width = 24
+            ws.column_dimensions["B"].width = 62
+            ws.column_dimensions["C"].width = 54
             wb.save(wb_path)
             updated.append(wb_path)
         finally:
