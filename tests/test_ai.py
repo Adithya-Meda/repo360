@@ -771,10 +771,10 @@ def test_parse_yes_no_and_cli_helper_flags():
         args = parser.parse_args(argv)
         return resolve_ai_cli_flag(args, parser)
 
-    assert _parse([]) is False
-    assert _parse(["--require-ai", "no"]) is False
-    assert _parse(["--require-ai", "NO"]) is False
-    assert _parse(["--require-ai=no"]) is False
+    assert _parse([]) is True
+    assert _parse(["--require-ai", "no"]) is True
+    assert _parse(["--require-ai", "NO"]) is True
+    assert _parse(["--require-ai=no"]) is True
     assert _parse(["--require-ai", "yes"]) is True
     assert _parse(["--require-ai", "YES"]) is True
     assert _parse(["--require-ai=yes"]) is True

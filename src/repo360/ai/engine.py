@@ -1722,31 +1722,17 @@ def init_ai_engine(
         return ai_engine
 
     if verify:
-        active_log.info(
-            "Performing pre-flight healthcheck for AI Remediation Engine (%s: %s)...",
-            ai_engine.provider.upper(),
-            ai_engine.model_name,
-        )
         is_ok, reason = ai_engine.verify_connection()
         if is_ok:
-            if getattr(ai_engine, "configured_model", "") and ai_engine.configured_model != ai_engine.model_name:
-                active_log.info(
-                    "AI Remediation Engine: ONLINE (%s: %s - Authenticated, fallback from '%s')",
-                    ai_engine.provider.upper(),
-                    ai_engine.model_name,
-                    ai_engine.configured_model,
-                )
-            else:
-                active_log.info(
-                    "AI Remediation Engine: ONLINE (%s: %s - Authenticated)",
-                    ai_engine.provider.upper(),
-                    ai_engine.model_name,
-                )
+            active_log.info(
+                "AI Engine: %s (%s) configured for executive summaries.",
+                ai_engine.provider.upper(),
+                ai_engine.model_name,
+            )
         else:
             ai_engine.enabled = False
             active_log.warning(
-                "AI Remediation Engine: OFFLINE (%s). "
-                "AI remediation suggestions will be omitted.",
+                "AI Engine: OFFLINE (%s). AI summary will be skipped.",
                 reason,
             )
             if require_ai:
