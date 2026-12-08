@@ -415,18 +415,28 @@ async def generate_copilot_summary(command: str, digest: str, model: str) -> str
             session_kwargs["model"] = model.strip()
         session = await client.create_session(**session_kwargs)
         prompt = _build_summary_prompt(command, digest, include_schema=False)
-        response = await session.send_and_wait(
-            prompt,
-            response_schema=SUMMARY_RESPONSE_SCHEMA,
-            timeout=120.0,
-        )
+        try:
+            response = await session.send_and_wait(
+                prompt,
+                response_schema=SUMMARY_RESPONSE_SCHEMA,
+                timeout=120.0,
+            )
+        except Exception:
+            fallback_prompt = _build_summary_prompt(command, digest, include_schema=True)
+            response = await session.send_and_wait(
+                fallback_prompt,
+                timeout=120.0,
+            )
         if response is None:
             return ""
         if isinstance(response.data, AssistantMessageData):
             return (response.data.content or "").strip()
         return str(getattr(response.data, "content", "") or "").strip()
     finally:
-        await client.stop()
+        try:
+            await client.stop()
+        except Exception:  # noqa: BLE001
+            pass
 
 
 def generate_external_ai_summary(
