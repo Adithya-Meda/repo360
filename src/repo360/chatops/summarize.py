@@ -86,13 +86,14 @@ SUMMARY_RESPONSE_SCHEMA: Dict[str, Any] = {
 
 
 def extract_workbook_digest(output_dir: Path) -> str:
-    """Extract a bounded, clean plain-text digest from generated .xlsx reports."""
+    """Extract a bounded, clean plain-text digest from the latest generated .xlsx report."""
     workbooks = [p for p in sorted(output_dir.glob("*.xlsx")) if not p.name.startswith("~$")]
     if not workbooks:
         return "No .xlsx workbooks were generated in the output directory."
 
+    latest_wb = max(workbooks, key=lambda p: p.stat().st_mtime)
     sections: List[str] = []
-    for wb_path in workbooks:
+    for wb_path in [latest_wb]:
         wb = load_workbook(wb_path, read_only=True, data_only=True)
         try:
             sections.append(f"### Workbook: {wb_path.name}")
@@ -563,6 +564,8 @@ def _write_summary_to_workbooks(
         wb = load_workbook(wb_path)
         try:
             sheet_name = "AI Executive Summary"
+            if "AI Recommendations" in wb.sheetnames:
+                del wb["AI Recommendations"]
             if sheet_name in wb.sheetnames:
                 del wb[sheet_name]
             ws = wb.create_sheet(sheet_name, index=1 if wb.sheetnames else 0)
