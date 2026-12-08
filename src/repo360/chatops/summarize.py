@@ -649,11 +649,9 @@ def run_cli_copilot_summary(command: str, output_dir: Path, model: str = "") -> 
         return None
 
     ai_label = format_ai_engine_label("copilot", model)
-    updated_wbs = _write_summary_to_workbooks(workbooks, ai_raw, ai_label)
-    print(f"\nAI Executive Summary ({ai_label}):")
-    for wb_path in updated_wbs:
-        print(f"  Added AI Executive Summary sheet to: {wb_path}")
-    return updated_wbs[0] if updated_wbs else None
+    _write_summary_to_workbooks(workbooks, ai_raw, ai_label)
+    print(f"[SUCCESS] AI Executive Summary completed ({ai_label}).")
+    return workbooks[0] if workbooks else None
 
 
 def run_cli_external_ai_summary(command: str, output_dir: Path) -> Optional[Path]:
@@ -680,11 +678,9 @@ def run_cli_external_ai_summary(command: str, output_dir: Path) -> Optional[Path
         print(f"[WARN] External AI Executive Summary skipped ({exc}).")
         return None
 
-    updated_wbs = _write_summary_to_workbooks(workbooks, ai_raw, ai_engine_label)
-    print(f"\nAI Executive Summary ({ai_engine_label}):")
-    for wb_path in updated_wbs:
-        print(f"  Added AI Executive Summary sheet to: {wb_path}")
-    return updated_wbs[0] if updated_wbs else None
+    _write_summary_to_workbooks(workbooks, ai_raw, ai_engine_label)
+    print(f"[SUCCESS] AI Executive Summary completed ({ai_engine_label}).")
+    return workbooks[0] if workbooks else None
 
 
 def main() -> int:
