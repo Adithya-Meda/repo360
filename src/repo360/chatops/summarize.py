@@ -394,8 +394,28 @@ def _ensure_github_token_from_gh() -> None:
         pass
 
 
+def _generate_copilot_summary_via_cli(cli_path: str, prompt: str, model: str = "") -> str:
+    """Fallback: invoke `copilot -p` directly when github-copilot-sdk's bundled runtime fails."""
+    cmd = [cli_path, "-p", prompt]
+    if model.strip():
+        cmd.extend(["--model", model.strip()])
+    proc = subprocess.run(
+        cmd,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=120,
+        check=False,
+    )
+    if proc.returncode != 0:
+        err = (proc.stderr or proc.stdout or f"exit code {proc.returncode}").strip()
+        raise RuntimeError(f"copilot CLI failed: {err}")
+    return (proc.stdout or "").strip()
+
+
 async def generate_copilot_summary(command: str, digest: str, model: str) -> str:
-    """Use github-copilot-sdk (GITHUB_TOKEN + copilot-requests: write) to produce a grounded JSON summary."""
+    """Use github-copilot-sdk (with automatic `copilot -p` CLI fallback) to produce a grounded JSON summary."""
     from copilot import CopilotClient, PermissionHandler  # type: ignore[import-not-found]
     from copilot.session_events import AssistantMessageData  # type: ignore[import-not-found]
 
@@ -404,7 +424,13 @@ async def generate_copilot_summary(command: str, digest: str, model: str) -> str
         client = CopilotClient({"cli_path": cli_path}) if cli_path else CopilotClient()
     except TypeError:
         client = CopilotClient()
-    await client.start()
+    try:
+        await client.start()
+    except Exception:
+        if cli_path:
+            fallback_prompt = _build_summary_prompt(command, digest, include_schema=True)
+            return _generate_copilot_summary_via_cli(cli_path, fallback_prompt, model)
+        raise
     try:
         session_kwargs: Dict[str, Any] = {
             "streaming": False,
