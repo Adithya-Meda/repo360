@@ -194,7 +194,7 @@ class AIEngine:
                     self._gen_config = types.GenerateContentConfig(
                         automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True)
                     )
-                    logger.info("AI Engine initialized using Gemini (model: %s)", self.model_name)
+                    logger.debug("AI Engine initialized using Gemini (model: %s)", self.model_name)
                 except ModuleNotFoundError as err:
                     if "google" in str(err).lower():
                         msg = "google-genai is not installed (run 'pip install google-genai')"
@@ -209,9 +209,9 @@ class AIEngine:
                     self.init_error = f"Package initialization failed: {err}"
                     self.enabled = False
             elif self.provider in ("openai", "azure"):
-                logger.info("AI Engine initialized using OpenAI / Azure (model: %s)", self.model_name)
+                logger.debug("AI Engine initialized using OpenAI / Azure (model: %s)", self.model_name)
             elif self.provider == "anthropic":
-                logger.info("AI Engine initialized using Anthropic (model: %s)", self.model_name)
+                logger.debug("AI Engine initialized using Anthropic (model: %s)", self.model_name)
             else:
                 logger.warning("Unsupported LLM provider '%s'. Falling back to deterministic mode.", self.provider)
                 self.enabled = False
