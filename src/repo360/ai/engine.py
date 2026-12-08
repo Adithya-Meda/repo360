@@ -1722,9 +1722,8 @@ def init_ai_engine(
         is_ok, reason = ai_engine.verify_connection()
         if is_ok:
             active_log.info(
-                "AI Engine: %s (%s) configured for executive summaries.",
+                "AI Engine: %s configured for executive summaries.",
                 ai_engine.provider.upper(),
-                ai_engine.model_name,
             )
         else:
             ai_engine.enabled = False

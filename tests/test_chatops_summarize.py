@@ -75,8 +75,8 @@ def test_render_structured_markdown_from_json(tmp_path: Path) -> None:
 
 def test_format_ai_engine_label_and_workflow_target(tmp_path: Path) -> None:
     assert format_ai_engine_label("copilot") == "GitHub Copilot"
-    assert format_ai_engine_label("gemini", "gemini-2.5-flash") == "Google Gemini (`gemini-2.5-flash`)"
-    assert format_ai_engine_label("anthropic", "claude-sonnet-4-5") == "Anthropic Claude (`claude-sonnet-4-5`)"
+    assert format_ai_engine_label("gemini", "gemini-2.5-flash") == "Google Gemini"
+    assert format_ai_engine_label("anthropic", "claude-sonnet-4-5") == "Anthropic Claude"
 
     payload = {
         "scope_organization": "MyOrg",
@@ -97,7 +97,7 @@ def test_format_ai_engine_label_and_workflow_target(tmp_path: Path) -> None:
         ai_engine=format_ai_engine_label("gemini", "gemini-2.5-flash"),
         summary_target="workflow",
     )
-    assert "**Requested by:** `@alice`  |  **AI Engine:** Google Gemini (`gemini-2.5-flash`)" in md
+    assert "**Requested by:** `@alice`  |  **AI Engine:** Google Gemini" in md
     assert "**Artifact:** `repo360-audit-reports` *(available under Workflow Artifacts)*" in md
 
     det_json = build_deterministic_summary_json("### Workbook: a.xlsx\nRepositories Audited | 35\n")

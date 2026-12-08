@@ -29,11 +29,10 @@ PROVIDER_DISPLAY_NAMES: Dict[str, str] = {
 
 
 def format_ai_engine_label(provider: str, model: str = "") -> str:
-    """Return a clean human-readable AI engine label (with optional model)."""
+    """Return a clean human-readable AI engine provider label."""
+    del model
     key = (provider or "").strip().lower()
-    display = PROVIDER_DISPLAY_NAMES.get(key, provider.strip().title() if provider.strip() else "AI")
-    clean_model = (model or "").strip()
-    return f"{display} (`{clean_model}`)" if clean_model else display
+    return PROVIDER_DISPLAY_NAMES.get(key, provider.strip().title() if provider.strip() else "AI")
 
 SUMMARY_RESPONSE_SCHEMA: Dict[str, Any] = {
     "type": "object",
