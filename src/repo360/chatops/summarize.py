@@ -687,9 +687,13 @@ def run_cli_copilot_summary(command: str, output_dir: Path, model: str = "") -> 
         return None
 
     ai_label = format_ai_engine_label("copilot", model)
-    _write_summary_to_workbooks(workbooks, ai_raw, ai_label)
-    print(f"[SUCCESS] AI Executive Summary completed ({ai_label}).")
-    return workbooks[0] if workbooks else None
+    _write_summary_to_workbooks(
+        [max(workbooks, key=lambda p: p.stat().st_mtime)] if workbooks else [],
+        ai_raw,
+        ai_label,
+    )
+    print(f"\033[92m\033[1m[SUCCESS] AI Executive Summary completed ({ai_label}).\033[0m")
+    return workbooks[-1] if workbooks else None
 
 
 def run_cli_external_ai_summary(command: str, output_dir: Path) -> Optional[Path]:
@@ -716,9 +720,13 @@ def run_cli_external_ai_summary(command: str, output_dir: Path) -> Optional[Path
         print(f"[WARN] External AI Executive Summary skipped ({exc}).")
         return None
 
-    _write_summary_to_workbooks(workbooks, ai_raw, ai_engine_label)
-    print(f"[SUCCESS] AI Executive Summary completed ({ai_engine_label}).")
-    return workbooks[0] if workbooks else None
+    _write_summary_to_workbooks(
+        [max(workbooks, key=lambda p: p.stat().st_mtime)] if workbooks else [],
+        ai_raw,
+        ai_engine_label,
+    )
+    print(f"\033[92m\033[1m[SUCCESS] AI Executive Summary completed ({ai_engine_label}).\033[0m")
+    return workbooks[-1] if workbooks else None
 
 
 def main() -> int:
