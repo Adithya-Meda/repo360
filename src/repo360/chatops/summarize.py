@@ -395,18 +395,20 @@ def _ensure_github_token_from_gh() -> None:
 
 
 def _generate_copilot_summary_via_cli(cli_path: str, prompt: str, model: str = "") -> str:
-    """Invoke `copilot -p` directly, handling Windows .ps1/.cmd shims cleanly."""
+    """Invoke `copilot -p` directly via stdin, handling Windows .ps1/.cmd shims cleanly."""
+    instruction = "Analyze the Repo360 report digest provided on stdin and return only the requested JSON."
     lower = cli_path.lower()
     if sys.platform == "win32" and lower.endswith(".ps1"):
-        cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", cli_path, "-p", prompt]
+        cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", cli_path, "-p", instruction]
     elif sys.platform == "win32" and lower.endswith((".cmd", ".bat")):
-        cmd = ["cmd", "/c", cli_path, "-p", prompt]
+        cmd = ["cmd", "/c", cli_path, "-p", instruction]
     else:
-        cmd = [cli_path, "-p", prompt]
+        cmd = [cli_path, "-p", instruction]
     if model.strip():
         cmd.extend(["--model", model.strip()])
     proc = subprocess.run(
         cmd,
+        input=prompt,
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -646,20 +648,10 @@ def run_cli_copilot_summary(command: str, output_dir: Path, model: str = "") -> 
         return None
 
     ai_label = format_ai_engine_label("copilot", model)
-    markdown = render_structured_markdown(
-        command=command,
-        raw_ai_output=ai_raw,
-        workbooks=workbooks,
-        run_url="",
-        artifact_name="",
-        actor="",
-        ai_engine=ai_label,
-        summary_target="cli",
-    )
     updated_wbs = _write_summary_to_workbooks(workbooks, ai_raw, ai_label)
-    print(f"\n{markdown}")
+    print(f"\nAI Executive Summary ({ai_label}):")
     for wb_path in updated_wbs:
-        print(f"Added AI Executive Summary sheet to: {wb_path}")
+        print(f"  Added AI Executive Summary sheet to: {wb_path}")
     return updated_wbs[0] if updated_wbs else None
 
 
@@ -686,20 +678,10 @@ def run_cli_external_ai_summary(command: str, output_dir: Path) -> Optional[Path
         print(f"[WARN] External AI Executive Summary skipped ({exc}).")
         return None
 
-    markdown = render_structured_markdown(
-        command=command,
-        raw_ai_output=ai_raw,
-        workbooks=workbooks,
-        run_url="",
-        artifact_name="",
-        actor="",
-        ai_engine=ai_engine_label,
-        summary_target="cli",
-    )
     updated_wbs = _write_summary_to_workbooks(workbooks, ai_raw, ai_engine_label)
-    print(f"\n{markdown}")
+    print(f"\nAI Executive Summary ({ai_engine_label}):")
     for wb_path in updated_wbs:
-        print(f"Added AI Executive Summary sheet to: {wb_path}")
+        print(f"  Added AI Executive Summary sheet to: {wb_path}")
     return updated_wbs[0] if updated_wbs else None
 
 
