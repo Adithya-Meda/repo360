@@ -136,15 +136,16 @@ def extract_workbook_digest(
         "optimized",
     }
 
-    sections: List[str] = []
+    sheet_blocks: List[str] = []
+    wb_header = ""
     for wb_path in target_workbooks:
         try:
             wb = load_workbook(wb_path, read_only=True, data_only=True)
         except Exception as exc:  # noqa: BLE001
-            sections.append(f"### Workbook: {wb_path.name}\n(Unable to read workbook: {exc})")
+            sheet_blocks.append(f"### Workbook: {wb_path.name}\n(Unable to read workbook: {exc})")
             continue
         try:
-            sections.append(f"### Workbook: {wb_path.name}")
+            wb_header = f"### Workbook: {wb_path.name}"
             for sheet_idx, sheet_name in enumerate(wb.sheetnames[:MAX_SHEETS_PER_FILE]):
                 if sheet_name in ("AI Executive Summary", "AI Recommendations", "AI_Recommendations"):
                     continue
@@ -189,11 +190,33 @@ def extract_workbook_digest(
                         stats_line += f"; status counts: {top_counts}"
                     stats_line += "]"
                     rows_preview = [stats_line, *combined]
-                sections.append(f"**Sheet: {sheet_name}**\n" + "\n".join(rows_preview))
+                sheet_blocks.append(f"**Sheet: {sheet_name}**\n" + "\n".join(rows_preview))
         finally:
             wb.close()
 
-    return "\n\n".join(sections)
+    if not sheet_blocks:
+        return wb_header or "No .xlsx workbooks were generated in the output directory."
+
+    total_chars = sum(len(b) for b in sheet_blocks)
+    if total_chars > 5400 and len(sheet_blocks) > 1:
+        budget = max(350, 5400 // len(sheet_blocks))
+        balanced: List[str] = []
+        for block in sheet_blocks:
+            if len(block) <= budget:
+                balanced.append(block)
+            else:
+                lines_in = block.splitlines()
+                kept: List[str] = []
+                used = 0
+                for ln in lines_in:
+                    if used + len(ln) + 1 > budget and len(kept) >= 2:
+                        break
+                    kept.append(ln)
+                    used += len(ln) + 1
+                balanced.append("\n".join(kept))
+        sheet_blocks = balanced
+
+    return "\n\n".join([wb_header, *sheet_blocks] if wb_header else sheet_blocks)
 
 
 def _escape_md_cell(text: str) -> str:
