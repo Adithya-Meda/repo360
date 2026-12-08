@@ -1027,6 +1027,14 @@ def main() -> int:
         ai_engine=ai_engine,
         summary_target=summary_target,
     )
+    missing_repos = [r.strip() for r in os.environ.get("REPO360_MISSING_REPOS", "").split(",") if r.strip()]
+    if missing_repos:
+        missing_str = ", ".join(f"`{r}`" for r in missing_repos)
+        warning_banner = (
+            f"> ⚠️ **Repository Access Warning:** The GitHub App does not have access to: {missing_str}. "
+            f"Those repositories were skipped.\n\n"
+        )
+        markdown = warning_banner + markdown
     summary_path.write_text(markdown, encoding="utf-8")
     print(f"Wrote {summary_path} ({len(markdown)} bytes)")
     return 0

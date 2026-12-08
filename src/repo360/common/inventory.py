@@ -6,6 +6,7 @@ import logging
 from typing import Any, Dict, List, Optional, Tuple
 
 from .concurrency import map_concurrent
+from ..chatops.repo_scope import repo_matches_filter
 
 logger = logging.getLogger("repo360.inventory")
 
@@ -114,6 +115,8 @@ def discover_app_repositories(
             if is_archived and not include_archived:
                 continue
             if is_fork and not include_forks:
+                continue
+            if not repo_matches_filter(org_login, repo_name):
                 continue
 
             active_count += 1

@@ -23,6 +23,15 @@ _WINDOW_NUM_RE = re.compile(
 )
 _ONE_UNIT_RE = re.compile(r"\b(?:last|past)\s+(week|month|year)\b", re.IGNORECASE)
 _ARCHIVED_RE = re.compile(r"(?:--include-archived|\b(?:include|including|with)\s+archived\b)", re.IGNORECASE)
+_REPO_FLAG_RE = re.compile(
+    r"(?:^|\s)--repos?(?:=|\s+)([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)?(?:\s*,\s*[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)?)*)",
+    re.IGNORECASE,
+)
+_OWNER_REPO_RE = re.compile(r"\b([A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100})\b")
+_REPO_NATURAL_RE = re.compile(
+    r"\b(?:for|on|in|across)\s+(?:the\s+)?(?:repos?|repositories)\s+(.+?)(?=\s+(?:last|past|over|for|all[\s-]+time|full\s+history|entire\s+history|include|including|with|--|\d+\s*(?:days?|d|weeks?|w|months?|mo|years?|y))\b|$)",
+    re.IGNORECASE,
+)
 _ORG_NATURAL_RE = re.compile(
     r"\b(?:for|on|in|across)\s+(?:(?:the\s+)?(?:orgs?|organizations?)\s+)?(.+?)(?=\s+(?:last|past|over|for|all[\s-]+time|full\s+history|entire\s+history|include|including|with|--|\d+\s*(?:days?|d|weeks?|w|months?|mo|years?|y))\b|$)",
     re.IGNORECASE,
@@ -34,14 +43,48 @@ _NON_ORG_TOKENS = {
     "orgs",
     "organization",
     "organizations",
-    "and",
+    "repo",
     "repos",
+    "repository",
     "repositories",
+    "and",
     "last",
     "past",
     "me",
     "please",
 }
+
+
+def _extract_natural_repos(text: str) -> str:
+    """Extract comma-separated repository targets (`owner/repo` or `repo`) from natural text."""
+    flag_m = _REPO_FLAG_RE.search(text)
+    if flag_m:
+        parts = [p.strip().strip(",") for p in flag_m.group(1).split(",") if p.strip()]
+        if parts:
+            return ",".join(parts)
+
+    owner_repos = _OWNER_REPO_RE.findall(text)
+    if owner_repos:
+        seen: list[str] = []
+        for item in owner_repos:
+            if item not in seen:
+                seen.append(item)
+        return ",".join(seen)
+
+    nat_m = _REPO_NATURAL_RE.search(text)
+    if nat_m:
+        raw_chunk = nat_m.group(1).strip()
+        parts = re.split(r"\s*,\s*|\s+and\s+", raw_chunk, flags=re.IGNORECASE)
+        repos: list[str] = []
+        for p in parts:
+            tok = p.strip().strip(",")
+            if not tok or tok.lower() in _NON_ORG_TOKENS:
+                continue
+            if re.fullmatch(r"[A-Za-z0-9._-]{1,100}", tok):
+                repos.append(tok)
+        if repos:
+            return ",".join(repos)
+    return ""
 
 
 def _extract_lookback_days(text: str) -> str:
@@ -103,6 +146,7 @@ class ParsedCommand:
     flags: Dict[str, str]
     lookback_days: str = ""
     include_archived: bool = False
+    repos: str = ""
 
 
 def parse_comment(body: str, default_org: str = "") -> ParsedCommand:
@@ -132,10 +176,23 @@ def parse_comment(body: str, default_org: str = "") -> ParsedCommand:
         org = org_match.group(1).strip(",") if org_match else default_org.strip()
         lookback_days = ""
         include_archived = False
+        repos = ""
         flags = {f"collect_{name}": "false" for name in AUDIT_COMMANDS if name != "all"}
     else:
         mode = "audit"
-        org = _extract_natural_orgs(rest_first, default_org)
+        repos = _extract_natural_repos(rest_first)
+        if repos and "/" in repos and not _ORG_FLAG_RE.search(rest_first):
+            owners: list[str] = []
+            for r in repos.split(","):
+                if "/" in r:
+                    owner = r.split("/", 1)[0].strip()
+                    if owner and owner not in owners:
+                        owners.append(owner)
+            org = ",".join(owners) if owners else _extract_natural_orgs(rest_first, default_org)
+        elif repos and _REPO_NATURAL_RE.search(rest_first):
+            org = default_org.strip()
+        else:
+            org = _extract_natural_orgs(rest_first, default_org)
         lookback_days = _extract_lookback_days(rest_first)
         include_archived = bool(_ARCHIVED_RE.search(rest_first))
         flags = {
@@ -153,6 +210,7 @@ def parse_comment(body: str, default_org: str = "") -> ParsedCommand:
         flags=flags,
         lookback_days=lookback_days,
         include_archived=include_archived,
+        repos=repos,
     )
 
 
@@ -165,6 +223,7 @@ def write_github_outputs(parsed: ParsedCommand, output_path: str) -> None:
         f"org={parsed.org}",
         f"lookback_days={parsed.lookback_days}",
         f"include_archived={'true' if parsed.include_archived else 'false'}",
+        f"repos={parsed.repos}",
     ]
     for key, val in parsed.flags.items():
         single_lines.append(f"{key}={val}")

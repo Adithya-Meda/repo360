@@ -75,3 +75,19 @@ def test_parse_natural_language_orgs_window_and_archived() -> None:
 
     p5 = parse_comment("/all past year")
     assert p5.lookback_days == "365"
+
+
+def test_parse_natural_language_repo_scope() -> None:
+    p1 = parse_comment("/audit for Adithya-Meda/repo360")
+    assert p1.repos == "Adithya-Meda/repo360"
+    assert p1.org == "Adithya-Meda"
+
+    p2 = parse_comment("/activity on Adithya-Meda/repo360 and Adithya-Meda/wisebizops last 30 days")
+    assert p2.repos == "Adithya-Meda/repo360,Adithya-Meda/wisebizops"
+    assert p2.org == "Adithya-Meda"
+    assert p2.lookback_days == "30"
+
+    p3 = parse_comment("/dora for repos repo360, wisebizops past 2 weeks")
+    assert p3.repos == "repo360,wisebizops"
+    assert p3.org == ""
+    assert p3.lookback_days == "14"

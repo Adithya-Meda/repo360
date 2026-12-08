@@ -92,8 +92,22 @@ runs:
         python -m pip install "${{ github.action_path }}[chatops]" -r "${{ github.action_path }}/requirements.txt"
         repo360 version
 
+    - name: "Check Repo Scope Access"
+      id: scope
+      if: steps.parse.outputs.triggered == 'true' && steps.parse.outputs.mode == 'audit' && steps.parse.outputs.repos != ''
+      shell: bash
+      env:
+        REPO360_APP_ID: ${{ inputs.app_id }}
+        REPO360_APP_PRIVATE_KEY: ${{ inputs.private_key }}
+        INPUT_REPOS: ${{ steps.parse.outputs.repos }}
+        INPUT_ORG: ${{ steps.parse.outputs.org }}
+        REPO360_COMMAND: ${{ steps.parse.outputs.command }}
+        COMMENT_ACTOR: ${{ github.event.comment.user.login }}
+        SUMMARY_PATH: "${{ runner.temp }}/repo360-summary.md"
+      run: python -m repo360.chatops.repo_scope
+
     - name: "Run ChatOps Audit"
-      if: steps.parse.outputs.triggered == 'true' && steps.parse.outputs.mode == 'audit'
+      if: steps.parse.outputs.triggered == 'true' && steps.parse.outputs.mode == 'audit' && steps.scope.outputs.has_access != 'false'
       shell: bash
       env:
         PYTHONUTF8: "1"
@@ -101,6 +115,7 @@ runs:
         REPO360_APP_ID: ${{ inputs.app_id }}
         REPO360_APP_PRIVATE_KEY: ${{ inputs.private_key }}
         INPUT_ORG: ${{ steps.parse.outputs.org }}
+        REPO360_REPO_FILTER: ${{ steps.scope.outputs.accessible_repos || steps.parse.outputs.repos }}
         INPUT_LOOKBACK_DAYS: ${{ steps.parse.outputs.lookback_days }}
         INPUT_INCLUDE_ARCHIVED: ${{ steps.parse.outputs.include_archived }}
         INPUT_OUTPUT_DIR: ${{ inputs.output_dir }}
@@ -132,7 +147,7 @@ runs:
         true
 
     - name: "Generate Copilot Executive Summary"
-      if: steps.parse.outputs.triggered == 'true' && steps.parse.outputs.mode == 'audit'
+      if: steps.parse.outputs.triggered == 'true' && steps.parse.outputs.mode == 'audit' && steps.scope.outputs.has_access != 'false'
       shell: bash
       env:
         GITHUB_TOKEN: ${{ inputs.github_token }}
@@ -142,11 +157,12 @@ runs:
         RUN_URL: "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
         COMMENT_ACTOR: ${{ github.event.comment.user.login }}
         COPILOT_MODEL: ${{ inputs.copilot_model }}
+        REPO360_MISSING_REPOS: ${{ steps.scope.outputs.missing_repos }}
         SUMMARY_PATH: "${{ runner.temp }}/repo360-summary.md"
       run: python -m repo360.chatops.summarize
 
     - name: "Upload ChatOps Excel Report Artifact"
-      if: steps.parse.outputs.triggered == 'true' && steps.parse.outputs.mode == 'audit'
+      if: steps.parse.outputs.triggered == 'true' && steps.parse.outputs.mode == 'audit' && steps.scope.outputs.has_access != 'false'
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
       with:
         name: repo360-${{ steps.parse.outputs.command }}-run-${{ github.run_id }}

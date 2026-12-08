@@ -1120,6 +1120,10 @@ def _run_cli() -> int:
                         name = r.get("name", "")
                         default_branch = r.get("default_branch", "main") or "main"
                         if owner and name:
+                            from .chatops.repo_scope import repo_matches_filter
+
+                            if not repo_matches_filter(owner, name):
+                                continue
                             inspector.seed_repo_metadata(owner, name, r)
                             targets.append(
                                 RepoTarget(
