@@ -400,6 +400,10 @@ def _generate_copilot_summary_via_cli(cli_path: str, prompt: str, model: str = "
     single_line_prompt = " ".join(prompt.split())[:7000]
     env = os.environ.copy()
     if sys.platform == "win32":
+        if cli_path.lower().endswith((".cmd", ".bat")):
+            ps1_sibling = Path(cli_path).with_suffix(".ps1")
+            if ps1_sibling.is_file():
+                cli_path = str(ps1_sibling)
         env["REPO360_COPILOT_PROMPT"] = single_line_prompt
         ps_cmd = f"& '{cli_path}' -p $env:REPO360_COPILOT_PROMPT"
         if model.strip():
