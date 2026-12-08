@@ -98,7 +98,14 @@ def is_ai_live(ai_engine: Optional[Any]) -> bool:
 
 def is_ai_disabled(ai_engine: Optional[Any]) -> bool:
     """Return True when an initialized AI engine is explicitly disabled or offline without circuit-breaker trip."""
+    import os
+
     if ai_engine is None:
+        return False
+    if (
+        str(getattr(ai_engine, "provider", "") or "").lower() == "copilot"
+        or os.environ.get("REPO360_COPILOT_SUMMARY_ACTIVE") == "1"
+    ):
         return False
     is_circuit_fn = getattr(ai_engine, "is_circuit_active", None)
     if callable(is_circuit_fn) and is_circuit_fn() is True:

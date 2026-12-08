@@ -561,3 +561,14 @@ def test_format_ai_engine_status_for_copilot(monkeypatch) -> None:
     monkeypatch.setenv("REPO360_COPILOT_SUMMARY_ACTIVE", "1")
     status_env = format_ai_scorecard_status(None)
     assert "COPILOT SUMMARY" in status_env
+
+
+def test_is_ai_disabled_returns_false_for_copilot(monkeypatch) -> None:
+    """Verify is_ai_disabled returns False when Copilot is configured or active."""
+    from types import SimpleNamespace
+    from repo360.common.concurrency import is_ai_disabled
+
+    monkeypatch.delenv("REPO360_COPILOT_SUMMARY_ACTIVE", raising=False)
+    assert is_ai_disabled(SimpleNamespace(provider="copilot", is_available=lambda: False)) is False
+    monkeypatch.setenv("REPO360_COPILOT_SUMMARY_ACTIVE", "1")
+    assert is_ai_disabled(SimpleNamespace(provider="auto", is_available=lambda: False)) is False
