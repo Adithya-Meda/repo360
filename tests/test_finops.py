@@ -639,8 +639,7 @@ def test_finops_retention_rounding_precision_lfs_and_billing(tmp_path: Path):
 
 
 def test_finops_ai_recommendations_sheet(tmp_path):
-    """Verify FinOps feature creates dedicated AI Recommendations sheet placed after Executive Summary."""
-    from repo360.common.ai_sheet import AI_REC_HEADERS
+    """Verify FinOps workbook does not create legacy AI Recommendations sheet."""
     from repo360.finops.reporter import write_finops_workbook
     from repo360.finops.models import FinOpsConfig
 
@@ -667,14 +666,7 @@ def test_finops_ai_recommendations_sheet(tmp_path):
     )
 
     wb = load_workbook(out_file)
-    assert "AI Recommendations" in wb.sheetnames
-    assert wb.sheetnames[1] == "AI Recommendations"
-
-    ai_ws = wb["AI Recommendations"]
-    headers = [ai_ws.cell(row=1, column=c).value for c in range(1, len(AI_REC_HEADERS) + 1)]
-    assert tuple(headers) == AI_REC_HEADERS
-    assert ai_ws.row_dimensions[2].height == 36
-    assert ai_ws.cell(row=2, column=1).value in ("High", "Medium", "Low", "Optimization")
+    assert "AI Recommendations" not in wb.sheetnames
 
 
 def test_finops_billing_period_and_cache_hygiene_scope(tmp_path):

@@ -282,8 +282,8 @@ def collect_org_packages(
             cursor: Optional[str] = None
             seen_cursors: Set[str] = set()
             for _ in range(GRAPHQL_PAGE_SAFETY_LIMIT):
-                data = client.graphql(org, gql_query, {"org": org, "cursor": cursor})
-                pkgs_conn = (data.get("data") or {}).get("organization", {}).get("packages") or {}
+                data = client.graphql(org, gql_query, {"org": org, "cursor": cursor}) or {}
+                pkgs_conn = ((data.get("data") or {}).get("organization") or {}).get("packages") or {}
                 nodes = pkgs_conn.get("nodes") or []
                 for n in nodes:
                     if not isinstance(n, dict):
@@ -301,7 +301,7 @@ def collect_org_packages(
                         v_hops = 0
                         while pkg_id and v_has_next and v_cursor and v_hops < 200:
                             v_hops += 1
-                            v_data = client.graphql(org, gql_versions_query, {"pkgId": pkg_id, "cursor": v_cursor})
+                            v_data = client.graphql(org, gql_versions_query, {"pkgId": pkg_id, "cursor": v_cursor}) or {}
                             next_conn = ((v_data.get("data") or {}).get("node") or {}).get("versions") or {}
                             next_nodes = next_conn.get("nodes") or []
                             if not next_nodes:
@@ -539,8 +539,8 @@ def collect_org_repo_assets(
         cursor: Optional[str] = None
         seen: Set[str] = set()
         for _ in range(GRAPHQL_PAGE_SAFETY_LIMIT):
-            data = client.graphql(org, gql_repos, {"org": org, "cursor": cursor})
-            repos_conn = (data.get("data") or {}).get("organization", {}).get("repositories") or {}
+            data = client.graphql(org, gql_repos, {"org": org, "cursor": cursor}) or {}
+            repos_conn = ((data.get("data") or {}).get("organization") or {}).get("repositories") or {}
             nodes = repos_conn.get("nodes") or []
             for node in nodes:
                 if not isinstance(node, dict):
