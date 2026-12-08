@@ -656,3 +656,17 @@ def test_health_cli_reports_online_for_copilot_provider(monkeypatch, capsys) -> 
     out = json.loads(capsys.readouterr().out)
     assert out["status"] == "HEALTHY"
     assert out["ai_engine"] == "ONLINE (GitHub Copilot)"
+
+
+def test_format_ai_engine_status_for_copilot(monkeypatch) -> None:
+    """Verify scorecard AI status shows COPILOT SUMMARY instead of NOT ENABLED when Copilot is active."""
+    from types import SimpleNamespace
+    from repo360.common.concurrency import format_ai_scorecard_status
+
+    status = format_ai_scorecard_status(SimpleNamespace(provider="copilot", is_available=lambda: False))
+    assert "COPILOT SUMMARY" in status
+    assert "NOT ENABLED" not in status
+
+    monkeypatch.setenv("REPO360_COPILOT_SUMMARY_ACTIVE", "1")
+    status_env = format_ai_scorecard_status(None)
+    assert "COPILOT SUMMARY" in status_env

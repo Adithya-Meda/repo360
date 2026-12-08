@@ -148,6 +148,13 @@ def format_ai_scorecard_status(
     if is_ai_live(ai_engine):
         model = getattr(ai_engine, "model_name", "Configured LLM")
         return f"{green}ONLINE ({model}{fallback_suffix}){reset}"
+    import os
+
+    if (
+        str(getattr(ai_engine, "provider", "") or "").lower() == "copilot"
+        or os.environ.get("REPO360_COPILOT_SUMMARY_ACTIVE") == "1"
+    ):
+        return f"{green}COPILOT SUMMARY (Executive Summary via GitHub Copilot){reset}"
     return f"{yellow}NOT ENABLED (AI remediation skipped; re-run with '--require-ai yes' to enable){reset}"
 
 

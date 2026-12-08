@@ -793,7 +793,16 @@ def _run_scan_with_copilot(command: str, runner: Callable[[], int]) -> int:
             except (OSError, json.JSONDecodeError):
                 pass
 
-    exit_code = _run_interruptible_command(runner)
+    prev_copilot_env = os.environ.get("REPO360_COPILOT_SUMMARY_ACTIVE")
+    if use_copilot:
+        os.environ["REPO360_COPILOT_SUMMARY_ACTIVE"] = "1"
+    try:
+        exit_code = _run_interruptible_command(runner)
+    finally:
+        if prev_copilot_env is None:
+            os.environ.pop("REPO360_COPILOT_SUMMARY_ACTIVE", None)
+        else:
+            os.environ["REPO360_COPILOT_SUMMARY_ACTIVE"] = prev_copilot_env
     if exit_code == 0 and use_copilot:
         from .chatops.summarize_with_copilot import run_cli_copilot_summary
 
