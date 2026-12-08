@@ -535,8 +535,16 @@ def _write_summary_to_workbooks(
     raw_ai_output: str,
     ai_engine: str,
 ) -> List[Path]:
-    """Write the structured AI Executive Summary directly into each generated .xlsx workbook."""
-    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    """Write the structured AI Executive Summary directly into each .xlsx workbook using Executive Summary styling."""
+    from openpyxl.styles import Font
+    from repo360.activity.reporter import (
+        BORDER,
+        LEFT,
+        NAVY,
+        autofit,
+        section_title,
+        write_table,
+    )
 
     parsed: Optional[Dict[str, Any]] = None
     cleaned = (raw_ai_output or "").strip()
@@ -559,23 +567,11 @@ def _write_summary_to_workbooks(
             except (json.JSONDecodeError, TypeError):
                 parsed = None
 
-    updated: List[Path] = []
-    header_font = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
-    header_fill = PatternFill("solid", fgColor="1F497D")
-    zebra_fill = PatternFill("solid", fgColor="F7F9FC")
-    section_font = Font(name="Calibri", size=11, bold=True, color="1F497D")
-    body_font = Font(name="Calibri", size=10)
-    bold_body = Font(name="Calibri", size=10, bold=True)
-    wrap_top = Alignment(vertical="top", wrap_text=True)
-    thin_side = Side(style="thin", color="D9D9D9")
-    cell_border = Border(left=thin_side, right=thin_side, top=thin_side, bottom=thin_side)
-
     def _coerce_num(val: Any) -> Any:
         s = str(val).strip()
-        if s.isdigit():
-            return int(s)
-        return s
+        return int(s) if s.isdigit() else s
 
+    updated: List[Path] = []
     for wb_path in workbooks:
         if not wb_path.is_file():
             continue
@@ -591,81 +587,41 @@ def _write_summary_to_workbooks(
             if sheet_name in wb.sheetnames:
                 del wb[sheet_name]
             ws = wb.create_sheet(sheet_name, index=1 if wb.sheetnames else 0)
-            ws.sheet_view.showGridLines = False
 
-            ws.cell(row=1, column=1, value="AI Executive Summary").font = Font(name="Calibri", size=14, bold=True, color="1F497D")
-            ws.cell(row=2, column=1, value="AI Engine").font = section_font
-            ws.cell(row=2, column=2, value=ai_engine).font = body_font
+            ws["A1"] = "Repo360 AI Executive Summary"
+            ws["A1"].font = Font(bold=True, size=16, color=NAVY)
+            ws["A2"] = f"AI Engine: {ai_engine}"
+            ws["A2"].font = Font(italic=True, size=10, color="595959")
 
-            row_idx = 4
+            curr_row = 4
             if parsed:
-                ws.cell(row=row_idx, column=1, value="Key Metrics").font = section_font
-                row_idx += 1
-                for col, h in enumerate(("Metric", "Value"), start=1):
-                    c = ws.cell(row=row_idx, column=col, value=h)
-                    c.font = header_font
-                    c.fill = header_fill
-                    c.border = cell_border
-                row_idx += 1
-                for idx, item in enumerate(parsed.get("key_metrics") or []):
-                    c1 = ws.cell(row=row_idx, column=1, value=str(item.get("metric", "")))
-                    c2 = ws.cell(row=row_idx, column=2, value=_coerce_num(item.get("value", "")))
-                    for c in (c1, c2):
-                        c.font = body_font
-                        c.alignment = wrap_top
-                        c.border = cell_border
-                        if idx % 2 == 1:
-                            c.fill = zebra_fill
-                    row_idx += 1
+                metrics = [
+                    [str(item.get("metric", "")), _coerce_num(item.get("value", ""))]
+                    for item in (parsed.get("key_metrics") or [])
+                ]
+                if metrics:
+                    curr_row = section_title(ws, curr_row, "Key Metrics")
+                    curr_row = write_table(ws, curr_row, ("Metric", "Value"), metrics) + 2
 
-                row_idx += 1
-                ws.cell(row=row_idx, column=1, value="Top Risks & Findings").font = section_font
-                row_idx += 1
-                for col, h in enumerate(("Severity", "Finding", "Impact"), start=1):
-                    c = ws.cell(row=row_idx, column=col, value=h)
-                    c.font = header_font
-                    c.fill = header_fill
-                    c.border = cell_border
-                row_idx += 1
-                for idx, item in enumerate(parsed.get("top_risks") or []):
-                    finding = str(item.get("finding", ""))
-                    impact = str(item.get("impact", ""))
-                    c1 = ws.cell(row=row_idx, column=1, value=str(item.get("severity", "")))
-                    c2 = ws.cell(row=row_idx, column=2, value=finding)
-                    c3 = ws.cell(row=row_idx, column=3, value=impact)
-                    c1.font = bold_body
-                    c2.font = body_font
-                    c3.font = body_font
-                    for c in (c1, c2, c3):
-                        c.alignment = wrap_top
-                        c.border = cell_border
-                        if idx % 2 == 1:
-                            c.fill = zebra_fill
-                    ws.row_dimensions[row_idx].height = max(22, 16 * max(1, (max(len(finding), len(impact)) // 52) + 1))
-                    row_idx += 1
+                risks = [
+                    [
+                        str(item.get("severity", "")),
+                        str(item.get("finding", "")),
+                        str(item.get("impact", "")),
+                    ]
+                    for item in (parsed.get("top_risks") or [])
+                ]
+                if risks:
+                    curr_row = section_title(ws, curr_row, "Top Risks & Findings")
+                    curr_row = write_table(ws, curr_row, ("Severity", "Finding", "Impact"), risks) + 2
 
-                row_idx += 1
-                ws.cell(row=row_idx, column=1, value="Recommended Remediations").font = section_font
-                row_idx += 1
-                for col, h in enumerate(("#", "Recommended Action"), start=1):
-                    c = ws.cell(row=row_idx, column=col, value=h)
-                    c.font = header_font
-                    c.fill = header_fill
-                    c.border = cell_border
-                row_idx += 1
-                for idx, action in enumerate(parsed.get("recommended_actions") or [], start=1):
-                    action_str = str(action)
-                    c1 = ws.cell(row=row_idx, column=1, value=idx)
-                    c2 = ws.cell(row=row_idx, column=2, value=action_str)
-                    c1.font = bold_body
-                    c2.font = body_font
-                    for c in (c1, c2):
-                        c.alignment = Alignment(horizontal="left", vertical="top", wrap_text=True)
-                        c.border = cell_border
-                        if idx % 2 == 0:
-                            c.fill = zebra_fill
-                    ws.row_dimensions[row_idx].height = max(22, 16 * max(1, (len(action_str) // 58) + 1))
-                    row_idx += 1
+                actions = [
+                    [idx, str(action)]
+                    for idx, action in enumerate(parsed.get("recommended_actions") or [], start=1)
+                ]
+                if actions:
+                    curr_row = section_title(ws, curr_row, "Recommended Remediations")
+                    curr_row = write_table(ws, curr_row, ("#", "Recommended Action"), actions) + 2
             else:
                 lines = [ln.rstrip() for ln in cleaned.splitlines()]
                 i = 0
@@ -676,50 +632,39 @@ def _write_summary_to_workbooks(
                         continue
                     if ln.startswith("#"):
                         title_txt = ln.lstrip("#").strip().replace("**", "")
-                        ws.cell(row=row_idx, column=1, value=title_txt).font = section_font
-                        row_idx += 1
+                        curr_row = section_title(ws, curr_row, title_txt)
                         i += 1
                         continue
                     if ln.startswith("|") and "|" in ln[1:]:
-                        table_rows: List[List[str]] = []
+                        table_rows: List[List[Any]] = []
                         while i < len(lines) and lines[i].strip().startswith("|"):
-                            raw_cells = [c.strip().strip("`").replace("**", "") for c in lines[i].strip().strip("|").split("|")]
+                            raw_cells = [
+                                c.strip().strip("`").replace("**", "")
+                                for c in lines[i].strip().strip("|").split("|")
+                            ]
                             if not all(set(c) <= {"-", ":", " "} for c in raw_cells):
-                                table_rows.append(raw_cells)
+                                table_rows.append([_coerce_num(c) for c in raw_cells])
                             i += 1
-                        if table_rows:
-                            for col, h in enumerate(table_rows[0], start=1):
-                                c = ws.cell(row=row_idx, column=col, value=h)
-                                c.font = header_font
-                                c.fill = header_fill
-                                c.border = cell_border
-                            row_idx += 1
-                            for r_i, r_vals in enumerate(table_rows[1:]):
-                                max_len = 1
-                                for col, val in enumerate(r_vals, start=1):
-                                    c = ws.cell(row=row_idx, column=col, value=_coerce_num(val))
-                                    c.font = body_font
-                                    c.alignment = wrap_top
-                                    c.border = cell_border
-                                    if r_i % 2 == 1:
-                                        c.fill = zebra_fill
-                                    max_len = max(max_len, len(val))
-                                ws.row_dimensions[row_idx].height = max(22, 16 * max(1, (max_len // 52) + 1))
-                                row_idx += 1
-                            row_idx += 1
+                        if len(table_rows) >= 2:
+                            headers = tuple(str(h) for h in table_rows[0])
+                            curr_row = write_table(ws, curr_row, headers, table_rows[1:]) + 2
                         continue
                     clean_ln = ln.replace("**", "").strip()
-                    c = ws.cell(row=row_idx, column=1, value=clean_ln)
-                    c.font = body_font
-                    c.alignment = wrap_top
-                    ws.row_dimensions[row_idx].height = max(20, 16 * max(1, (len(clean_ln) // 80) + 1))
-                    row_idx += 1
+                    c = ws.cell(row=curr_row, column=1, value=clean_ln)
+                    c.font = Font(name="Calibri", size=10)
+                    c.alignment = LEFT
+                    c.border = BORDER
+                    curr_row += 1
                     i += 1
 
-            ws.column_dimensions["A"].width = 24
-            ws.column_dimensions["B"].width = 62
-            ws.column_dimensions["C"].width = 54
-            ws.column_dimensions["D"].width = 54
+            autofit(ws, skip_rows=2)
+            for row in ws.iter_rows(min_row=4, max_row=ws.max_row):
+                for cell in row:
+                    if cell.value is not None and isinstance(cell.value, str) and len(cell.value) > 45:
+                        ws.row_dimensions[cell.row].height = max(
+                            ws.row_dimensions[cell.row].height or 20,
+                            16 * max(1, (len(cell.value) // 45) + 1),
+                        )
             wb.save(wb_path)
             updated.append(wb_path)
         finally:
