@@ -204,7 +204,7 @@ def main() -> int:
     if comment_rest and app_id and private_key:
         try:
             auth = GitHubAppAuth(app_id=app_id, private_key=private_key, api_base_url=api_base)
-            accessible_map = discover_accessible_repos(auth, api_base, "")
+            accessible_map = discover_accessible_repos(auth, api_base, "", include_archived=True)
             accessible_repos = sorted(accessible_map.keys())
             ai_intent = asyncio.run(
                 resolve_audit_intent_async(

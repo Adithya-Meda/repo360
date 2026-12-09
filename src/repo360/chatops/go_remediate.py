@@ -99,7 +99,12 @@ def fetch_issue_context(api_base: str, gh_repo: str, issue_number: str, gh_token
     return "\n\n---\n\n".join(snippets)[:8000]
 
 
-def discover_accessible_repos(auth: GitHubAppAuth, api_base: str, org_filter: str) -> Dict[str, Dict[str, Any]]:
+def discover_accessible_repos(
+    auth: GitHubAppAuth,
+    api_base: str,
+    org_filter: str,
+    include_archived: bool = False,
+) -> Dict[str, Dict[str, Any]]:
     """Return {owner/repo: repo_meta} for repositories accessible to the GitHub App."""
     installs = auth.discover_installations()
     allowed_orgs = {o.strip().lower() for o in org_filter.split(",") if o.strip()} if org_filter else None
@@ -113,21 +118,25 @@ def discover_accessible_repos(auth: GitHubAppAuth, api_base: str, org_filter: st
         if not inst_id:
             continue
         token = auth.get_installation_token(installation_id=inst_id)
-        url = f"{api_base}/installation/repositories?per_page=100"
-        resp = requests.get(url, headers=_gh_headers(token), timeout=REQUEST_TIMEOUT)
-        if not resp.ok:
-            continue
-        for item in resp.json().get("repositories", []):
-            if item.get("archived"):
-                continue
-            full_name = item.get("full_name", "")
-            if full_name:
-                repos[full_name] = {
-                    "owner": (item.get("owner") or {}).get("login", acct),
-                    "name": item.get("name", ""),
-                    "default_branch": item.get("default_branch", "main") or "main",
-                    "installation_id": inst_id,
-                }
+        next_url: Optional[str] = f"{api_base}/installation/repositories?per_page=100"
+        seen_urls: set[str] = set()
+        while next_url and next_url not in seen_urls:
+            seen_urls.add(next_url)
+            resp = requests.get(next_url, headers=_gh_headers(token), timeout=REQUEST_TIMEOUT)
+            if not resp.ok:
+                break
+            for item in resp.json().get("repositories", []):
+                if item.get("archived") and not include_archived:
+                    continue
+                full_name = item.get("full_name", "")
+                if full_name:
+                    repos[full_name] = {
+                        "owner": (item.get("owner") or {}).get("login", acct),
+                        "name": item.get("name", ""),
+                        "default_branch": item.get("default_branch", "main") or "main",
+                        "installation_id": inst_id,
+                    }
+            next_url = (resp.links or {}).get("next", {}).get("url")
     return repos
 
 

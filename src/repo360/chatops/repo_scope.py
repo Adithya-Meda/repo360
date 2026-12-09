@@ -141,8 +141,8 @@ def main() -> int:
     actor = os.environ.get("COMMENT_ACTOR", "").strip()
 
     auth = GitHubAppAuth(app_id=app_id, private_key=private_key, api_base_url=api_base)
-    # Discover all accessible repos across all installations so misspelled orgs can be detected cleanly
-    accessible_map = discover_accessible_repos(auth, api_base, "")
+    # Discover all accessible repos across all installations (including archived & all pages)
+    accessible_map = discover_accessible_repos(auth, api_base, "", include_archived=True)
 
     accessible_orgs: List[str] = []
     missing_orgs: List[str] = []
