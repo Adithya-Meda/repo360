@@ -19,7 +19,6 @@ Platform governance, compliance, engineering intelligence, FinOps, and Copilot-p
 
 ## Capabilities
 
-### Audits & Analytics
 | Command | Description |
 | :--- | :--- |
 | `audit` | Security, governance, and CI/CD compliance audit across repositories and organizations. |
@@ -28,22 +27,6 @@ Platform governance, compliance, engineering intelligence, FinOps, and Copilot-p
 | `finops` | Storage quotas, Actions artifact retention waste, caches, and package registries. |
 | `dora` | Cross-org DORA metrics — Deployment Frequency, Lead Time, Change Failure Rate, and MTTR. |
 | `bypass` | Push-protection and ruleset bypass audit ledger (actor, secret type, and timestamp). |
-
-### ChatOps Slash Commands (GitHub Issues)
-| Command | Description |
-| :--- | :--- |
-| `/audit`, `/activity`, `/runners`, `/finops`, `/dora`, `/bypass`, `/all` | Run audits, upload `.xlsx` workbooks, and post a Copilot Executive Summary on the Issue. Supports `--org OrgA,OrgB`. |
-| `/go <instruction>` | Open Pull Requests for governance files (`CODEOWNERS`, `dependabot.yml`, Copilot instructions, templates, `devcontainer.json`, `.pre-commit-config.yaml`) and workflow hardening (`sha_pinning`, `concurrency`, `workflow_retention`). |
-| `/admin <instruction>` | Caller-gated admin actions across repos/orgs (`retention`, `token_permissions`, `push_protection`, `archive` with `confirm`, and governance PRs) with a Current vs. Proposed/After table. Supports `dry run`. |
-
-### CLI Lifecycle
-| Command | Description |
-| :--- | :--- |
-| `setup` | Configure GitHub App credentials (`--mode auto` or `--mode manual`) under `~/.repo360/`. |
-| `upgrade` | Upgrade to the latest release or a specific tag (`--tag TAG`). |
-| `health` | Verify GitHub App auth, installations, and AI engine status. |
-| `version` | Show installed version. |
-| `uninstall` | Remove the package and `~/.repo360/` config while keeping `./repo360-output/`. |
 
 ---
 
@@ -126,6 +109,13 @@ jobs:
 /admin set actions retention to 90 days on my-repo and add dependabot config on my-repo dry run
 ```
 
+#### ChatOps Slash Commands (GitHub Issues)
+| Command | Description |
+| :--- | :--- |
+| `/audit`, `/activity`, `/runners`, `/finops`, `/dora`, `/bypass`, `/all` | Run audits, upload `.xlsx` workbooks, and post a Copilot Executive Summary on the Issue. Supports `--org OrgA,OrgB`. |
+| `/go <instruction>` | Open Pull Requests for governance files (`CODEOWNERS`, `dependabot.yml`, Copilot instructions, templates, `devcontainer.json`, `.pre-commit-config.yaml`) and workflow hardening (`sha_pinning`, `concurrency`, `workflow_retention`). |
+| `/admin <instruction>` | Caller-gated admin actions across repos/orgs (`retention`, `token_permissions`, `push_protection`, `archive` with `confirm`, and governance PRs) with a Current vs. Proposed/After table. Supports `dry run`. |
+
 ---
 
 ### Method 2: Local CLI
@@ -145,6 +135,15 @@ jobs:
    repo360 audit --require-ai yes # Require external AI insights during the audit
    ```
    *(When GitHub Copilot or an external AI provider is configured via `repo360 setup`, an AI Executive Summary is generated automatically after each scan.)*
+
+#### CLI Lifecycle Commands
+| Command | Description |
+| :--- | :--- |
+| `setup` | Configure GitHub App credentials (`--mode auto` or `--mode manual`) under `~/.repo360/`. |
+| `upgrade` | Upgrade to the latest release or a specific tag (`--tag TAG`). |
+| `health` | Verify GitHub App auth, installations, and AI engine status. |
+| `version` | Show installed version. |
+| `uninstall` | Remove the package and `~/.repo360/` config while keeping `./repo360-output/`. |
 
 ---
 
