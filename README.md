@@ -1,6 +1,6 @@
 # Repo360
 
-Platform governance, compliance, engineering intelligence, FinOps, and Copilot-powered ChatOps for **GitHub** and **GitHub Enterprise Cloud** organizations — with built-in support for AI-powered executive insights and remediation via GitHub Copilot or BYOK providers.
+Platform governance, compliance, engineering intelligence, FinOps, and Copilot-powered ChatOps for **GitHub Enterprise Cloud** organizations with built-in support for AI-powered executive summary and remediation via GitHub Copilot or BYOK providers.
 
 > [!WARNING]
 > **Advisory Only:** Review generated recommendations, `/go` and `/admin` before applying changes in production.
