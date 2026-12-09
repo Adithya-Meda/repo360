@@ -534,8 +534,8 @@ def _check_github_release_tag(
         if resp.status_code == 200:
             try:
                 _RELEASE_PAYLOAD_CACHE[api_url] = resp.json() or {}
-            except Exception:
-                pass
+            except (ValueError, TypeError) as exc:
+                logger.debug("Failed to parse release JSON: %s", exc)
         return resp.status_code == 200, resp.status_code
     except Exception:
         return False, None

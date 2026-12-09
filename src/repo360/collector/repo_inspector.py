@@ -642,18 +642,6 @@ class RepoInspector:
                 return []
             raise
 
-    def get_repo_ruleset_details(
-        self, org: str, repo: str, ruleset_id: int
-    ) -> Optional[Dict[str, Any]]:
-        """Fetch full rule payload for a single repository ruleset ID."""
-        try:
-            data = self.client.get(f"/repos/{org}/{repo}/rulesets/{ruleset_id}", allow_404=True, allow_403=True)
-            return data if isinstance(data, dict) else None
-        except requests.exceptions.HTTPError as err:
-            if self._is_forbidden_error(err):
-                return None
-            raise
-
     def get_branch_protection(
         self, org: str, repo: str, branch: str = "main"
     ) -> Optional[Dict[str, Any]]:

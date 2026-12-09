@@ -1,4 +1,4 @@
-﻿"""End-to-end integration tests for Repo360 CLI execution."""
+"""End-to-end integration tests for Repo360 CLI execution."""
 
 import os
 import tempfile

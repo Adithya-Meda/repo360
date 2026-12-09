@@ -543,8 +543,8 @@ def _schedule_windows_delete_on_reboot(path: Path) -> bool:
     try:
         import ctypes
 
-        # MOVEFILE_DELAY_UNTIL_REBOOT = 0x00000004
-        return bool(ctypes.windll.kernel32.MoveFileExW(str(path), None, 0x00000004))
+        movefile_delay_until_reboot = 0x00000004
+        return bool(ctypes.windll.kernel32.MoveFileExW(str(path), None, movefile_delay_until_reboot))
     except Exception as exc:
         logger.debug("MoveFileExW delay until reboot skipped: %s", exc)
         return False

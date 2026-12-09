@@ -1,4 +1,4 @@
-﻿"""Unit tests for the Enterprise AI Synthesis & Remediation Engine."""
+"""Unit tests for the Enterprise AI Synthesis & Remediation Engine."""
 
 from __future__ import annotations
 

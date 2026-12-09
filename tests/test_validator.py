@@ -1,4 +1,4 @@
-﻿"""Unit tests for configuration and repository inventory validator."""
+"""Unit tests for configuration and repository inventory validator."""
 
 import json
 import os

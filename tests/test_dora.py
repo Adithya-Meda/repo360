@@ -279,11 +279,8 @@ def test_write_dora_workbook_all_time_window_dynamic_earliest_date(tmp_path: Pat
     assert "10-05-2022" in a2_val
     assert "23-11-2026" in a2_val
 
-    # Verify AI table and methodology are placed in Executive Summary
+    # Verify methodology and scope sections are placed in Executive Summary
     all_summary_text = "\n".join(str(c.value) for row in ws.iter_rows() for c in row if c.value is not None)
-    assert "AI Strategic Delivery Flow Recommendations" in all_summary_text
-    assert "demo-repo" in all_summary_text
-    assert "Low deployment frequency despite strong stability." in all_summary_text
     assert "Workflow & Branch Scope" in all_summary_text
     assert "Signal Ingestion & Deduplication" in all_summary_text
 
@@ -745,8 +742,6 @@ def test_run_dora_cli_passes_production_scope_flags(monkeypatch, tmp_path: Path)
         "--prod-envs", "prod,live-eu",
         "--incident-labels", "sev0,outage",
         "--include-non-prod",
-        "--require-ai",
-        "no",
     ])
     assert rc == 0
     cfg = captured["cfg"]
@@ -1233,7 +1228,7 @@ def test_run_dora_cli_forwards_permission_and_api_failures(monkeypatch, tmp_path
         return orig_write(**kwargs)
 
     monkeypatch.setattr("repo360.dora.cli.write_dora_workbook", _spy_write)
-    rc = run_dora_cli(["--output-dir", str(tmp_path), "--lookback-days", "30", "--require-ai", "no"])
+    rc = run_dora_cli(["--output-dir", str(tmp_path), "--lookback-days", "30"])
     assert rc == 0
     assert len(captured["failures"]) == 2
     assert any("deployments: read" in reason for _, reason in captured["failures"])
@@ -1472,7 +1467,6 @@ def test_all_time_multi_repo_per_repo_cadence_isolation():
 
 def test_dora_ai_recommendations_sheet(tmp_path):
     """Verify DORA feature creates dedicated AI Recommendations sheet placed after Executive Summary."""
-    from repo360.common.ai_sheet import AI_REC_HEADERS
     from repo360.dora.reporter import write_dora_workbook
     from repo360.dora.models import DORAConfig
 
@@ -1501,14 +1495,13 @@ def test_dora_ai_recommendations_sheet(tmp_path):
     )
 
     wb = load_workbook(out_file)
-    assert "AI Recommendations" in wb.sheetnames
-    assert wb.sheetnames[1] == "AI Recommendations"
-
-    ai_ws = wb["AI Recommendations"]
-    headers = [ai_ws.cell(row=1, column=c).value for c in range(1, len(AI_REC_HEADERS) + 1)]
-    assert tuple(headers) == AI_REC_HEADERS
-    assert ai_ws.row_dimensions[2].height == 36
-    assert ai_ws.cell(row=2, column=1).value in ("High", "Medium", "Low", "Optimization")
+    assert "AI Recommendations" not in wb.sheetnames
+    assert wb.sheetnames == [
+        "Executive Summary",
+        "Repository DORA Scorecard",
+        "Deployment & Release Ledger",
+        "Recovery & MTTR Ledger",
+    ]
 
 
 

@@ -578,11 +578,16 @@ def _generate_copilot_summary_via_cli(cli_path: str, prompt: str, model: str = "
                 ps1_sibling = Path(target_cli).with_suffix(".ps1")
                 if ps1_sibling.is_file():
                     target_cli = str(ps1_sibling)
+            def _ps_quote(val: str) -> str:
+                return "'" + val.replace("'", "''") + "'"
+
+            env["REPO360_COPILOT_CLI"] = target_cli
             env["REPO360_COPILOT_PROMPT"] = prompt_arg.replace('"', "'")
-            extra_str = " ".join(f"'{f}'" for f in flags)
-            ps_cmd = f'& \'{target_cli}\' -p "$env:REPO360_COPILOT_PROMPT" {extra_str}'.strip()
+            extra_str = " ".join(_ps_quote(f) for f in flags)
+            ps_cmd = f'& $env:REPO360_COPILOT_CLI -p "$env:REPO360_COPILOT_PROMPT" {extra_str}'.strip()
             if model.strip():
-                ps_cmd += f" --model '{model.strip()}'"
+                env["REPO360_COPILOT_MODEL"] = model.strip()
+                ps_cmd += ' --model "$env:REPO360_COPILOT_MODEL"'
             cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps_cmd]
         else:
             cmd = [cli_path, "-p", prompt_arg, *flags]

@@ -1127,7 +1127,7 @@ def test_ai_recommendations_sheet_and_cell_fitting(tmp_path):
     """Verify that the dedicated 'AI Recommendations' sheet is written with clean, fitted cells and proper styling."""
     from openpyxl import load_workbook
     from repo360.activity.collector import build_ai_recommendations, build_management_tables, build_rows
-    from repo360.activity.models import AI_REC_HEADERS, Activity, ActivityConfig, RepositoryReport
+    from repo360.activity.models import Activity, ActivityConfig, RepositoryReport
     from repo360.activity.reporter import write_activity_workbook
 
     now = datetime(2026, 11, 24, 12, 0, tzinfo=timezone.utc)

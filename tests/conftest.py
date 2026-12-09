@@ -1,4 +1,4 @@
-﻿"""Pytest fixtures and mock generation helpers."""
+"""Pytest fixtures and mock generation helpers."""
 
 from __future__ import annotations
 

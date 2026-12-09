@@ -96,8 +96,8 @@ class ResilientGitHubClient:
             try:
                 unregister_closable(session)
                 session.close()
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("Failed to close thread-local session cleanly: %s", exc)
             self._local.session = None
 
     def _coordinate_rate_limit(self, org: Optional[str]) -> None:

@@ -1,4 +1,4 @@
-﻿"""Unit tests validating concurrency, adaptive throttling, GraphQL batching, and pruning optimizations."""
+"""Unit tests validating concurrency, adaptive throttling, GraphQL batching, and pruning optimizations."""
 
 from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock, patch

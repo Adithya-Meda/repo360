@@ -235,8 +235,3 @@ class ActivityConfig:
     max_retries: int = 5
     output_dir: str = "./repo360-output"
     file_prefix: str = "repo360_activity"
-
-    @property
-    def only_org_members(self) -> bool:
-        """Convenience property indicating whether only verified organization members are tracked."""
-        return not self.include_external

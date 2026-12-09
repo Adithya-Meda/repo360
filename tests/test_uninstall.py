@@ -1,4 +1,4 @@
-﻿"""Unit tests for Repo360 clean uninstallation and directory protection guards."""
+"""Unit tests for Repo360 clean uninstallation and directory protection guards."""
 
 from __future__ import annotations
 

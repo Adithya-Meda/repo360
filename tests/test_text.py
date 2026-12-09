@@ -1,4 +1,4 @@
-﻿"""Unit tests for text formatting and grammatical pluralization helpers."""
+"""Unit tests for text formatting and grammatical pluralization helpers."""
 
 from repo360.common.text import pluralize
 

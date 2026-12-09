@@ -120,8 +120,8 @@ def print_activity_scorecard(
                     f"- **Repository Age Rule**: New (<= 180 days / ~6 months) vs Old (> 180 days)\n"
                     f"- **Workbook Artifact**: `{xlsx_path.name}`\n\n"
                 )
-        except Exception:
-            pass
+        except OSError as exc:
+            logger.debug("Failed to write GitHub step summary: %s", exc)
 
 
 def run_activity_cli(argv: Optional[List[str]] = None) -> int:

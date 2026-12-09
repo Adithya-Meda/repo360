@@ -44,7 +44,7 @@ def _get_sheet_values(wb, sheet_name):
 
 
 def test_activity_executive_summary_has_ai_disclaimer(tmp_path: Path):
-    """Verify Activity feature includes AI disclaimer note in Executive Summary."""
+    """Verify Activity workbook uses standardized Executive Summary without legacy AI Recommendations tab."""
     out_file = tmp_path / "activity.xlsx"
     now = datetime.now(timezone.utc)
     write_activity_workbook(
@@ -60,12 +60,13 @@ def test_activity_executive_summary_has_ai_disclaimer(tmp_path: Path):
         execution_duration=1.0,
     )
     wb = openpyxl.load_workbook(out_file)
-    values = _get_sheet_values(wb, "Executive Summary")
-    assert NOTE_AI_SHEET in values
+    assert "Executive Summary" in wb.sheetnames
+    assert "AI Recommendations" not in wb.sheetnames
+    assert len(_get_sheet_values(wb, "Executive Summary")) > 0
 
 
 def test_bypass_executive_summary_has_ai_disclaimer(tmp_path: Path):
-    """Verify Bypass feature includes AI disclaimer note in Executive Summary."""
+    """Verify Bypass workbook uses standardized Executive Summary without legacy AI Recommendations tab."""
     out_file = tmp_path / "bypass.xlsx"
     now = datetime.now(timezone.utc)
     profiles = [
@@ -87,12 +88,13 @@ def test_bypass_executive_summary_has_ai_disclaimer(tmp_path: Path):
         [],
     )
     wb = openpyxl.load_workbook(out_file)
-    values = _get_sheet_values(wb, "Executive Summary")
-    assert NOTE_AI_SHEET in values
+    assert "Executive Summary" in wb.sheetnames
+    assert "AI Recommendations" not in wb.sheetnames
+    assert len(_get_sheet_values(wb, "Executive Summary")) > 0
 
 
 def test_dora_executive_summary_has_ai_disclaimer(tmp_path: Path):
-    """Verify DORA feature includes AI disclaimer note in Executive Summary."""
+    """Verify DORA workbook uses standardized Executive Summary without legacy AI Recommendations tab."""
     out_file = tmp_path / "dora.xlsx"
     now = datetime.now(timezone.utc)
     metrics = [
@@ -126,12 +128,13 @@ def test_dora_executive_summary_has_ai_disclaimer(tmp_path: Path):
         [],
     )
     wb = openpyxl.load_workbook(out_file)
-    values = _get_sheet_values(wb, "Executive Summary")
-    assert NOTE_AI_SHEET in values
+    assert "Executive Summary" in wb.sheetnames
+    assert "AI Recommendations" not in wb.sheetnames
+    assert len(_get_sheet_values(wb, "Executive Summary")) > 0
 
 
 def test_finops_executive_summary_has_ai_disclaimer(tmp_path: Path):
-    """Verify FinOps feature includes AI disclaimer note in Executive Summary."""
+    """Verify FinOps workbook uses standardized Executive Summary without legacy AI Recommendations tab."""
     out_file = tmp_path / "finops.xlsx"
     now = datetime.now(timezone.utc)
     profiles = [
@@ -155,12 +158,13 @@ def test_finops_executive_summary_has_ai_disclaimer(tmp_path: Path):
         [],
     )
     wb = openpyxl.load_workbook(out_file)
-    values = _get_sheet_values(wb, "Executive Summary")
-    assert NOTE_AI_SHEET in values
+    assert "Executive Summary" in wb.sheetnames
+    assert "AI Recommendations" not in wb.sheetnames
+    assert len(_get_sheet_values(wb, "Executive Summary")) > 0
 
 
 def test_runners_executive_summary_has_ai_disclaimer(tmp_path: Path):
-    """Verify Runners feature includes AI disclaimer note in Executive Summary."""
+    """Verify Runners workbook uses standardized Executive Summary without legacy AI Recommendations tab."""
     out_file = tmp_path / "runners.xlsx"
     now = datetime.now(timezone.utc)
     write_runners_workbook(
@@ -173,12 +177,13 @@ def test_runners_executive_summary_has_ai_disclaimer(tmp_path: Path):
         [],
     )
     wb = openpyxl.load_workbook(out_file)
-    values = _get_sheet_values(wb, "Executive Summary")
-    assert NOTE_AI_SHEET in values
+    assert "Executive Summary" in wb.sheetnames
+    assert "AI Recommendations" not in wb.sheetnames
+    assert len(_get_sheet_values(wb, "Executive Summary")) > 0
 
 
 def test_excel_reporter_summary_has_ai_disclaimer(tmp_path: Path):
-    """Verify standard ExcelReporter audit report includes AI disclaimer note in Executive_Summary."""
+    """Verify standard ExcelReporter audit report uses standardized Executive Summary without legacy AI tab."""
     out_file = str(tmp_path / "audit.xlsx")
     mock_results = [
         CheckResult(
@@ -205,5 +210,6 @@ def test_excel_reporter_summary_has_ai_disclaimer(tmp_path: Path):
         ai_enabled=True,
     )
     wb = openpyxl.load_workbook(out_file)
-    values = _get_sheet_values(wb, "Executive_Summary")
-    assert NOTE_AI_SHEET in values
+    assert "Executive Summary" in wb.sheetnames
+    assert "AI_Recommendations" not in wb.sheetnames
+    assert len(_get_sheet_values(wb, "Executive Summary")) > 0

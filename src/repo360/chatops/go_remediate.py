@@ -217,18 +217,6 @@ async def resolve_remediation_plan_async(
     return targets[:MAX_REPOS_PER_RUN]
 
 
-def resolve_remediation_plan(
-    user_instruction: str,
-    issue_context: str,
-    accessible_repos: List[str],
-    model: str,
-) -> List[Dict[str, Any]]:
-    """Synchronous wrapper for `resolve_remediation_plan_async`."""
-    return asyncio.run(
-        resolve_remediation_plan_async(user_instruction, issue_context, accessible_repos, model)
-    )
-
-
 def gather_repo_context(api_base: str, owner: str, repo: str, token: str) -> str:
     """Fetch languages, root files, and top contributors for tailored file generation."""
     headers = _gh_headers(token)

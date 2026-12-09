@@ -1,4 +1,4 @@
-﻿"""Unit tests for individual Org, Repo, and Contributor checks."""
+"""Unit tests for individual Org, Repo, and Contributor checks."""
 
 from unittest.mock import MagicMock
 import pytest

@@ -466,8 +466,8 @@ class AIEngine:
                         return msg[:80]
                     if code:
                         return code
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("Failed to parse REST error body: %s", exc)
         text = (getattr(resp, "text", "") or "").strip()
         return text[:80] if text else ""
 

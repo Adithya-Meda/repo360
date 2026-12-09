@@ -1,4 +1,4 @@
-﻿"""Unit tests for Repo360Client and RepoInspector."""
+"""Unit tests for Repo360Client and RepoInspector."""
 
 from unittest.mock import MagicMock, patch
 import pytest

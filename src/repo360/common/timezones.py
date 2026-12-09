@@ -230,7 +230,7 @@ def resolve_reporting_window(
                 if dt_obj is None:
                     try:
                         dt_obj = parse_ts(s)
-                    except Exception:
+                    except ValueError:
                         continue
 
             if dt_obj is not None:

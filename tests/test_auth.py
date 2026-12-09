@@ -1,4 +1,4 @@
-﻿"""Unit tests for GitHub App authentication and token management."""
+"""Unit tests for GitHub App authentication and token management."""
 
 import time
 from unittest.mock import MagicMock, patch

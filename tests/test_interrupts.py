@@ -1,4 +1,4 @@
-﻿"""Unit tests for cross-platform Ctrl+C fast termination & bounded watchdog guarantees."""
+"""Unit tests for cross-platform Ctrl+C fast termination & bounded watchdog guarantees."""
 
 from __future__ import annotations
 

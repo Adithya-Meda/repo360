@@ -1,4 +1,4 @@
-﻿"""Tests for dynamic repository and organization discovery engine."""
+"""Tests for dynamic repository and organization discovery engine."""
 
 from unittest.mock import MagicMock
 from repo360.common.inventory import (

@@ -1,4 +1,4 @@
-﻿"""Unit tests for user credentials and configuration manager."""
+"""Unit tests for user credentials and configuration manager."""
 
 import os
 import tempfile

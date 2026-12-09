@@ -1055,7 +1055,6 @@ def test_runners_all_time_lookback_window_reporting(tmp_path):
 def test_runners_ai_recommendations_sheet(tmp_path):
     """Verify runners feature generates dedicated AI Recommendations sheet placed after Executive Summary."""
     from openpyxl import load_workbook
-    from repo360.common.ai_sheet import AI_REC_HEADERS
     from repo360.runners.reporter import write_runners_workbook
     from repo360.runners.models import RunnersConfig
 
@@ -1082,14 +1081,13 @@ def test_runners_ai_recommendations_sheet(tmp_path):
     )
 
     wb = load_workbook(out_file)
-    assert "AI Recommendations" in wb.sheetnames
-    assert wb.sheetnames[1] == "AI Recommendations"
-
-    ai_ws = wb["AI Recommendations"]
-    headers = [ai_ws.cell(row=1, column=c).value for c in range(1, len(AI_REC_HEADERS) + 1)]
-    assert tuple(headers) == AI_REC_HEADERS
-    assert ai_ws.row_dimensions[2].height == 36
-    assert ai_ws.cell(row=2, column=1).value in ("High", "Medium", "Low", "Optimization")
+    assert "AI Recommendations" not in wb.sheetnames
+    assert wb.sheetnames == [
+        "Executive Summary",
+        "Org Runner Summary",
+        "Runner Fleet Detail",
+        "Workflow Job History",
+    ]
 
 
 

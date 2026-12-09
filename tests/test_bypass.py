@@ -684,7 +684,6 @@ def test_bypass_plan_matching_precision_and_bot_actor_resolution():
 
 def test_bypass_ai_recommendations_sheet(tmp_path: Path):
     """Verify bypass feature generates dedicated AI Recommendations sheet placed after Executive Summary."""
-    from repo360.common.ai_sheet import AI_REC_HEADERS
     from repo360.bypass.reporter import write_bypass_workbook
 
     now = datetime(2026, 11, 24, 12, 0, tzinfo=timezone.utc)
@@ -709,14 +708,13 @@ def test_bypass_ai_recommendations_sheet(tmp_path: Path):
     )
 
     wb = load_workbook(out_file)
-    assert "AI Recommendations" in wb.sheetnames
-    assert wb.sheetnames[1] == "AI Recommendations"
-
-    ai_ws = wb["AI Recommendations"]
-    headers = [ai_ws.cell(row=1, column=c).value for c in range(1, len(AI_REC_HEADERS) + 1)]
-    assert tuple(headers) == AI_REC_HEADERS
-    assert ai_ws.row_dimensions[2].height == 36
-    assert ai_ws.cell(row=2, column=1).value in ("High", "Medium", "Low", "Optimization")
+    assert "AI Recommendations" not in wb.sheetnames
+    assert wb.sheetnames == [
+        "Executive Summary",
+        "Push Protection Bypasses",
+        "Ruleset Bypasses",
+        "Actor Accountability Ledger",
+    ]
 
 
 

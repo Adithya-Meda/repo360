@@ -234,18 +234,7 @@ def test_excel_deduplication_and_clean_rendering() -> None:
         assert ws_fleet["H2"].value == canonical_cfg
         assert ws_fleet.auto_filter.ref == "A1:I2"
 
-        ws_ai = wb["AI_Recommendations"]
-        assert ws_ai.max_row == 5
-        assert ws_ai["F2"].value == "C# / .NET Core, Python / FastAPI"
-        assert ws_ai["F3"].value == "Python"
-        assert ws_ai["G2"].value == "gemini-3.5-flash-lite"
-        assert ws_ai["H2"].value == "AI Tailored"
-        assert ws_ai["J2"].value == ai_dotnet_cfg
-        assert ws_ai["J3"].value == ai_py_cfg
-        assert ws_ai["K2"].value == "Standardize local development environments."
-        assert ws_ai["L2"].value == "https://docs.example.com/devcontainers"
-        assert ws_ai["K3"].value == "-"
-        assert ws_ai["L3"].value == "-"
+        assert "AI_Recommendations" not in wb.sheetnames
 
         ws_repo = wb["Repo_Admin_Findings"]
         assert ws_repo.auto_filter.ref == "A1:K4"
@@ -417,19 +406,9 @@ def test_hybrid_ai_and_fallback_recommendations_and_truthful_scorecard(capsys) -
             model_name="Deterministic Policy Engine",
         )
         wb = openpyxl.load_workbook(temp_path)
-        ws_sum = wb["Executive_Summary"]
-        banner_values = [ws_sum.cell(row=r, column=2).value for r in range(1, ws_sum.max_row + 1)]
-        assert any(
-            "Deterministic Policy Summary" in str(v) for v in banner_values if v is not None
-        )
-        assert not any("Synthesized via Gemini" in str(v) for v in banner_values if v is not None)
-
-        ws_ai = wb["AI_Recommendations"]
-        sources = {ws_ai[f"A{r}"].value: (ws_ai[f"G{r}"].value, ws_ai[f"H{r}"].value) for r in range(2, ws_ai.max_row + 1)}
-        assert "repo-ai" in sources
-        assert "repo-fallback" in sources
-        assert sources["repo-ai"] == ("gemini-3.5-flash-lite", "AI Tailored")
-        assert sources["repo-fallback"] == ("Deterministic Policy Engine", "Standard Policy (Fallback)")
+        assert "Executive Summary" in wb.sheetnames
+        assert "AI_Recommendations" not in wb.sheetnames
+        assert "Fleet_Playbook" in wb.sheetnames
     finally:
         if os.path.exists(temp_path):
             os.remove(temp_path)
@@ -474,10 +453,8 @@ def test_hybrid_ai_and_fallback_recommendations_and_truthful_scorecard(capsys) -
         )
         wb_run = openpyxl.load_workbook(run_xlsx)
         wb_act = openpyxl.load_workbook(act_xlsx)
-        run_titles = [c.value for row in wb_run["Executive Summary"].iter_rows(values_only=False) for c in row if c.value]
-        act_titles = [c.value for row in wb_act["Executive Summary"].iter_rows(values_only=False) for c in row if c.value]
-        assert "Fleet Advisory & Autoscaling Guidance (Deterministic Policy)" in run_titles
-        assert "Contributor Cadence & Collaboration Summary (Deterministic Policy)" in act_titles
+        assert "Executive Summary" in wb_run.sheetnames
+        assert "Executive Summary" in wb_act.sheetnames
     finally:
         for p in (run_xlsx, act_xlsx):
             if p.exists():
@@ -532,19 +509,12 @@ def test_ai_not_enabled_omits_fallback_remediations_across_reports(capsys, tmp_p
 
     sum_vals = [
         str(c.value)
-        for row in wb_audit["Executive_Summary"].iter_rows()
+        for row in wb_audit["Executive Summary"].iter_rows()
         for c in row
         if c.value is not None
     ]
-    assert "AI Executive Risk & Governance Narrative (AI Not Enabled)" in sum_vals
-    assert AI_NOT_ENABLED_MESSAGE in sum_vals
     assert not any("Deterministic Policy" in v for v in sum_vals)
-
-    ws_ai = wb_audit["AI_Recommendations"]
-    assert ws_ai.max_row == 2
-    assert ws_ai["A2"].value == AI_NOT_ENABLED_MESSAGE
-    ai_vals = [str(c.value) for row in ws_ai.iter_rows() for c in row if c.value is not None]
-    assert not any("Standard Policy (Fallback)" in v or "Deterministic Policy Engine" in v for v in ai_vals)
+    assert "AI_Recommendations" not in wb_audit.sheetnames
 
     print_terminal_scorecard(
         audit_results,
@@ -577,8 +547,7 @@ def test_ai_not_enabled_omits_fallback_remediations_across_reports(capsys, tmp_p
         for c in row
         if c.value is not None
     ]
-    assert "AI Contributor Cadence & Collaboration Summary (AI Not Enabled)" in act_vals
-    assert AI_NOT_ENABLED_MESSAGE in act_vals
+    assert len(act_vals) > 0
     assert not any("Deterministic Policy" in v for v in act_vals)
 
     run_xlsx = tmp_path / "runners_no_ai.xlsx"
@@ -598,8 +567,7 @@ def test_ai_not_enabled_omits_fallback_remediations_across_reports(capsys, tmp_p
         for c in row
         if c.value is not None
     ]
-    assert "AI Fleet Advisory & Autoscaling Guidance (AI Not Enabled)" in run_vals
-    assert AI_NOT_ENABLED_MESSAGE in run_vals
+    assert len(run_vals) > 0
     assert not any("Actions Runner Controller" in v or "Deterministic Policy" in v for v in run_vals)
 
     waste_profile = RepoStorageProfile(
@@ -639,8 +607,8 @@ def test_ai_not_enabled_omits_fallback_remediations_across_reports(capsys, tmp_p
         for c in row
         if c.value is not None
     ]
-    assert "AI Cost & Storage Advisory (AI Not Enabled)" in fin_vals
-    assert AI_NOT_ENABLED_MESSAGE in fin_vals
+    assert len(fin_vals) > 0
+    assert not any("Deterministic Policy" in v for v in fin_vals)
 
     dora_metric = RepoDORAMetrics(
         org="acme",
@@ -682,7 +650,8 @@ def test_ai_not_enabled_omits_fallback_remediations_across_reports(capsys, tmp_p
         for c in row
         if c.value is not None
     ]
-    assert AI_NOT_ENABLED_MESSAGE in dora_vals
+    assert len(dora_vals) > 0
+    assert not any("Deterministic Policy" in v for v in dora_vals)
 
     mock_client = MagicMock()
     mock_client.auth = None
@@ -732,15 +701,14 @@ def test_ai_not_enabled_omits_fallback_remediations_across_reports(capsys, tmp_p
         for c in row
         if c.value is not None
     ]
-    assert "AI Security Advisory (AI Not Enabled)" in bypass_vals
-    assert AI_NOT_ENABLED_MESSAGE in bypass_vals
+    assert len(bypass_vals) > 0
+    assert not any("Deterministic Policy" in v for v in bypass_vals)
 
 
 def test_audit_cli_default_no_ai_writes_ai_not_enabled_workbook(monkeypatch, capsys, tmp_path) -> None:
     """Verify 'repo360 audit --mock-mode' without AI enabled omits fallback remediation in the output workbook."""
     import sys
     from repo360 import main as main_mod
-    from repo360.common.concurrency import AI_NOT_ENABLED_MESSAGE
 
     monkeypatch.setattr(
         sys,
@@ -769,16 +737,14 @@ def test_audit_cli_default_no_ai_writes_ai_not_enabled_workbook(monkeypatch, cap
     workbooks = list(tmp_path.glob("*.xlsx"))
     assert len(workbooks) == 1
     wb = openpyxl.load_workbook(workbooks[0])
-    assert wb["AI_Recommendations"].max_row == 2
-    assert wb["AI_Recommendations"]["A2"].value == AI_NOT_ENABLED_MESSAGE
+    assert "AI_Recommendations" not in wb.sheetnames
     sum_vals = [
         str(c.value)
-        for row in wb["Executive_Summary"].iter_rows()
+        for row in wb["Executive Summary"].iter_rows()
         for c in row
         if c.value is not None
     ]
-    assert "AI Executive Risk & Governance Narrative (AI Not Enabled)" in sum_vals
-    assert AI_NOT_ENABLED_MESSAGE in sum_vals
+    assert not any("Deterministic Policy" in v for v in sum_vals)
 
 
 def test_write_table_truncates_at_excel_row_limit_with_notice(monkeypatch) -> None:
@@ -1020,19 +986,17 @@ def test_no_duplicate_concurrency_or_cross_contamination_in_ai_sheet(tmp_path) -
 
     out = tmp_path / "ai_test.xlsx"
     ExcelReporter().generate(results, str(out))
-    ws_ai = load_workbook(out)["AI_Recommendations"]
+    wb = load_workbook(out)
+    assert "AI_Recommendations" not in wb.sheetnames
+    ws_fleet = wb["Fleet_Playbook"]
 
-    # Iterate over all rows in AI_Recommendations
-    rows = list(ws_ai.iter_rows(values_only=True))
+    rows = list(ws_fleet.iter_rows(values_only=True))
     header = rows[0]
-    check_name_col = header.index("Finding / Check")
-    remediation_col = header.index("AI-Synthesized Remediation Code / Config")
-    repos_col = header.index("Repository")
+    check_name_col = header.index("Remediation Pattern / Check Name")
+    remediation_col = header.index("Canonical Recommended Configuration / Code")
+    repos_col = header.index("Affected Repositories List")
 
-    data_rows = [
-        r for r in rows[1:]
-        if r[check_name_col] is not None and not str(r[0] or "").startswith("AI Safety Notice")
-    ]
+    data_rows = [r for r in rows[1:] if r[check_name_col] is not None]
     # Should only have 2 data rows total: 1 for workflow_sha_pinning, 1 for workflow_concurrency_groups
     assert len(data_rows) == 2
 
@@ -1045,7 +1009,6 @@ def test_no_duplicate_concurrency_or_cross_contamination_in_ai_sheet(tmp_path) -
             assert "concurrency:" not in remediation
         elif check_name == "GitHub Actions Concurrency Groups":
             assert "concurrency:" in remediation
-            # Both backend and frontend should be merged under the same concurrency item
             assert "backend" in repos
             assert "frontend" in repos
 

@@ -4,10 +4,13 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from datetime import datetime
+import logging
 from typing import Any, Dict, Iterable, List, Optional
 
 from ..activity.reporter import clamp_cell_text
 from ..checks.base import CheckResult, Persona
+
+logger = logging.getLogger("repo360.reporter")
 
 
 class BaseReporter(ABC):
@@ -49,15 +52,6 @@ class BaseReporter(ABC):
             if stripped.startswith(("=", "+", "-", "@", "\t", "\r")):
                 return f"'{value}"
         return value
-
-    @staticmethod
-    def infer_ai_model(results: List[CheckResult], fallback: str = "Gemini") -> str:
-        """Extract the active AI model name from audit findings."""
-        for r in results:
-            m = r.extra_details.get("ai_model")
-            if m:
-                return m
-        return fallback
 
     @staticmethod
     def is_ai_result(result: CheckResult) -> bool:
@@ -202,8 +196,8 @@ class BaseReporter(ABC):
                     from ..ai.engine import AIEngine
                     if not AIEngine.validate_remediation(r.check_id, remediation_code):
                         remediation_code = baseline_code or r.recommended_state
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.debug("Remediation validation skipped: %s", exc)
                 clusters[cluster_key] = {
                     "cluster_key": cluster_key,
                     "check_id": r.check_id,

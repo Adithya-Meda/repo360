@@ -311,7 +311,7 @@ def compute_fleet_dora_summary(
                     dt = datetime.strptime(str(r[7]), "%d-%m-%Y %H:%M")
                     if earliest_dt is None or dt < earliest_dt:
                         earliest_dt = dt
-                except Exception:
+                except ValueError:
                     pass
         if earliest_dt is not None:
             effective_days = max(1, (datetime.now().date() - earliest_dt.date()).days)
