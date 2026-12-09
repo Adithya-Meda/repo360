@@ -34,7 +34,7 @@ Platform governance, compliance, engineering intelligence, FinOps, and Copilot-p
 
 Create a **GitHub App** in your organization or account settings with the permissions below, install it on your target organization(s), and save its **App ID** and generated **RSA private key `.pem`** for use during setup.
 
-Core audit permissions are **read-only**. Add write permissions only if using `/go`, `/admin`, or organization ruleset auditing.
+Core permissions are **read-only**. Add write permissions only if using `/go`, `/admin`, or organization ruleset auditing.
 
 ### Read-Only Permissions
 | Permission | Scope | Required For |
