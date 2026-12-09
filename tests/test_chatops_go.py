@@ -93,3 +93,76 @@ def test_copilot_json_retries_empty_and_reuses_client() -> None:
 def test_render_proceed_summary_includes_actor() -> None:
     md = render_proceed_summary([], "https://example.com/run/1", actor="alice")
     assert "**Requested by:** `@alice`" in md
+
+
+def test_resolve_remediation_plan_caps_targets() -> None:
+    from repo360.chatops.go_remediate import MAX_REPOS_PER_RUN, resolve_remediation_plan_async
+
+    mock_targets = [{"repo": f"org/r{i}", "checks": ["codeowners"]} for i in range(MAX_REPOS_PER_RUN + 3)]
+    with patch("repo360.chatops.go_remediate._copilot_json", new=AsyncMock(return_value={"targets": mock_targets})):
+        plan = asyncio.run(resolve_remediation_plan_async("add codeowners", "", [f"org/r{i}" for i in range(10)], ""))
+    assert len(plan) == MAX_REPOS_PER_RUN
+
+
+def test_gather_repo_context_and_file_exists() -> None:
+    from repo360.chatops.go_remediate import file_exists_on_branch, gather_repo_context
+
+    responses = [
+        SimpleNamespace(ok=True, json=lambda: {"Python": 5000}),
+        SimpleNamespace(ok=True, json=lambda: [{"name": "README.md"}, {"name": "pyproject.toml"}]),
+        SimpleNamespace(ok=True, json=lambda: [{"login": "alice", "contributions": 10, "type": "User"}]),
+    ]
+    with patch("repo360.chatops.go_remediate.requests.get", side_effect=responses):
+        ctx = gather_repo_context("https://api.github.com", "org", "repo", "tok")
+    assert "Python" in ctx
+    assert "README.md" in ctx
+    assert "@alice" in ctx
+
+    with patch("repo360.chatops.go_remediate.requests.get", return_value=SimpleNamespace(status_code=200)):
+        assert file_exists_on_branch("https://api.github.com", "org", "repo", ".github/CODEOWNERS", "main", "tok") is True
+    with patch("repo360.chatops.go_remediate.requests.get", return_value=SimpleNamespace(status_code=404)):
+        assert file_exists_on_branch("https://api.github.com", "org", "repo", ".github/CODEOWNERS", "main", "tok") is False
+
+
+def test_execute_remediation_plan_handles_skip_existing_and_pr_open() -> None:
+    from repo360.chatops.go_remediate import execute_remediation_plan_async
+
+    fake_auth = MagicMock()
+    fake_auth.get_installation_token.return_value = "tok"
+    fake_client = MagicMock()
+    fake_copilot_mod = SimpleNamespace(CopilotClient=MagicMock(return_value=fake_client))
+    repos = {"org/repo": {"owner": "org", "name": "repo", "default_branch": "main", "installation_id": 1}}
+
+    plan = [
+        {"repo": "org/missing", "checks": ["codeowners"]},
+        {"repo": "org/repo", "checks": ["sha_pinning", "codeowners"]},
+    ]
+    with (
+        patch.dict(sys.modules, {"copilot": fake_copilot_mod}),
+        patch("repo360.chatops.go_remediate.gather_repo_context", return_value="ctx"),
+        patch("repo360.chatops.go_remediate.list_workflow_files", return_value=[]),
+        patch("repo360.chatops.go_remediate.file_exists_on_branch", return_value=False),
+        patch(
+            "repo360.chatops.go_remediate._copilot_json",
+            new=AsyncMock(return_value={"content": "* @alice", "rationale": "Owner coverage"}),
+        ),
+        patch("repo360.chatops.go_remediate.open_remediation_pr", return_value="https://github.com/org/repo/pull/1"),
+    ):
+        rows = asyncio.run(
+            execute_remediation_plan_async(
+                plan=plan,
+                repos=repos,
+                auth=fake_auth,
+                api_base="https://api.github.com",
+                user_instruction="add codeowners",
+                run_id="99",
+                issue_url="https://github.com/org/repo/issues/1",
+                model="",
+                client=fake_client,
+            )
+        )
+
+    assert rows[0]["status"].startswith("⚠️ Skipped")
+    assert rows[1]["status"] == "ℹ️ No Workflows Found"
+    assert rows[2]["status"] == "✅ PR Opened"
+    assert rows[2]["pr"] == "https://github.com/org/repo/pull/1"

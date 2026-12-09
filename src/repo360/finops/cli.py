@@ -136,15 +136,12 @@ def run_finops_cli(argv: Optional[List[str]] = None) -> int:
     ai_enabled = resolve_ai_cli_flag(args, parser)
     start_time = time.time()
 
-    creds = resolve_runtime_credentials()
-    app_id = creds.get("app_id")
-    private_key = creds.get("private_key")
-    api_base_url = creds.get("api_base_url", "https://api.github.com")
+    from ..common.cli import discover_scan_orgs, load_scan_credentials
 
-    if not app_id or not private_key:
-        print("\n\033[91m[FAIL] Missing GitHub App credentials.\033[0m")
-        print("Run 'repo360 setup' or configure REPO360_APP_ID and REPO360_APP_PRIVATE_KEY.\n")
+    loaded = load_scan_credentials(resolve_runtime_credentials)
+    if loaded is None:
         return 1
+    creds, app_id, private_key, api_base_url = loaded
 
     ai_engine = init_ai_engine(enable_ai=ai_enabled, creds=creds, log=logger)
 
@@ -164,16 +161,10 @@ def run_finops_cli(argv: Optional[List[str]] = None) -> int:
     now = datetime.now(timezone.utc)
     stamp = file_timestamp(now)
 
-    org_filter = [o.strip() for o in args.org.split(",") if o.strip()] if args.org else None
-    discovered_orgs = discover_app_organizations(auth=auth, org_filter=org_filter)
-    if not discovered_orgs:
-        target_noun = "organization" if (org_filter and len(org_filter) == 1) else "organizations"
-        print(f"\033[91m[FAIL] No active GitHub App installations found for the specified {target_noun}.\033[0m\n")
+    org_result = discover_scan_orgs(auth, args.org, discover_app_organizations)
+    if org_result is None:
         return 1
-
-    org_list_str = ", ".join(discovered_orgs)
-    print(f"\033[96m[INFO]\033[0m Discovered {pluralize(len(discovered_orgs), 'organization', include_count=True)} with GitHub App installed: {org_list_str}")
-    print("\033[96m[INFO]\033[0m Auto-discovering repositories directly from GitHub App installations...")
+    org_filter, discovered_orgs = org_result
     targets, metadata_cache = resolve_scan_targets(
         auth=auth,
         client=client,

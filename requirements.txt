@@ -5,6 +5,7 @@ openpyxl>=3.1.2
 lxml>=5.2.0
 urllib3>=2.2.0
 python-dotenv>=1.0.0
+PyYAML>=6.0
 colorama>=0.4.6
 google-genai>=1.0.0
 github-copilot-sdk>=0.1.0

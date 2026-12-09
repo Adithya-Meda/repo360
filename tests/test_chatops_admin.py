@@ -172,3 +172,67 @@ def test_free_flow_multi_action_and_natural_flags() -> None:
     assert plan[0]["checks"] == ["codeowners"]
     assert plan[1]["action"] == "retention"
     assert plan[1]["days"] == 90
+
+
+def test_execute_admin_action_all_branches() -> None:
+    from repo360.chatops.admin_actions import fetch_current_state
+
+    with patch("repo360.chatops.admin_actions.requests.get", return_value=_mock_resp(True, 200, {"days": 90})):
+        assert fetch_current_state("https://api.github.com", "tok", "retention", "repo", "o/r") == "`90 days`"
+
+    with patch("repo360.chatops.admin_actions.requests.get", return_value=_mock_resp(True, 200, {"default_workflow_permissions": "read"})):
+        assert fetch_current_state("https://api.github.com", "tok", "token_permissions", "org", "o") == "`read`"
+
+    # Invalid retention days
+    st, _, _, note = execute_admin_action("https://api.github.com", "tok", {"action": "retention", "scope": "repo", "target": "o/r", "days": 999}, False, False)
+    assert st == "❌ Invalid"
+    assert "400" in note
+
+    # Retention dry run + live apply
+    with patch("repo360.chatops.admin_actions.fetch_current_state", return_value="`30 days`"):
+        st, cur, after, _ = execute_admin_action("https://api.github.com", "tok", {"action": "retention", "scope": "repo", "target": "o/r", "days": 90}, True, False)
+        assert st == "🔍 Dry Run"
+        assert cur == "`30 days`"
+        assert after == "`90 days`"
+
+        with patch("repo360.chatops.admin_actions.requests.put", return_value=_mock_resp(True, 204)):
+            st, _, _, _ = execute_admin_action("https://api.github.com", "tok", {"action": "retention", "scope": "repo", "target": "o/r", "days": 90}, False, False)
+            assert st == "✅ Applied"
+
+    # Token permissions dry run + invalid
+    st, _, _, _ = execute_admin_action("https://api.github.com", "tok", {"action": "token_permissions", "scope": "repo", "target": "o/r", "permission": "admin"}, False, False)
+    assert st == "❌ Invalid"
+    with patch("repo360.chatops.admin_actions.fetch_current_state", return_value="`write`"):
+        st, _, after, _ = execute_admin_action("https://api.github.com", "tok", {"action": "token_permissions", "scope": "org", "target": "o", "permission": "read"}, True, False)
+        assert st == "🔍 Dry Run"
+        assert after == "`read`"
+
+    # Push protection org rejection + live apply
+    st, _, _, _ = execute_admin_action("https://api.github.com", "tok", {"action": "push_protection", "scope": "org", "target": "o"}, False, False)
+    assert st == "❌ Invalid"
+    with (
+        patch("repo360.chatops.admin_actions.fetch_current_state", return_value="`disabled`"),
+        patch("repo360.chatops.admin_actions.requests.patch", return_value=_mock_resp(True, 200)),
+    ):
+        st, _, after, _ = execute_admin_action("https://api.github.com", "tok", {"action": "push_protection", "scope": "repo", "target": "o/r", "enabled": True}, False, False)
+        assert st == "✅ Applied"
+        assert after == "`enabled`"
+
+    # Archive requires confirm, then applies when confirmed
+    with patch("repo360.chatops.admin_actions.fetch_current_state", return_value="`active`"):
+        st, _, _, note = execute_admin_action("https://api.github.com", "tok", {"action": "archive", "scope": "repo", "target": "o/r"}, False, False)
+        assert st == "⛔ Blocked"
+        assert "confirm" in note
+
+        with patch("repo360.chatops.admin_actions.requests.patch", return_value=_mock_resp(False, 403, text="Forbidden")):
+            st, _, _, note = execute_admin_action("https://api.github.com", "tok", {"action": "archive", "scope": "repo", "target": "o/r"}, False, True)
+            assert st == "❌ Failed"
+            assert "403" in note
+
+    # Unsupported action
+    st, _, _, _ = execute_admin_action("https://api.github.com", "tok", {"action": "drop_db", "scope": "repo", "target": "o/r"}, False, False)
+    assert st == "❌ Invalid"
+
+    summary = render_admin_summary(actor="alice", dry_run=True, results=[], run_url="https://example.com/run/1")
+    assert "Dry Run" in summary
+    assert "`@alice`" in summary

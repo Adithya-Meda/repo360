@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import shutil
 import subprocess
@@ -19,6 +20,7 @@ MAX_SHEETS_PER_FILE = 12
 MAX_ROWS_SUMMARY_SHEET = 50
 MAX_ROWS_DETAIL_SHEET = 30
 MAX_COLS_PER_ROW = 12
+logger = logging.getLogger("repo360.chatops.summarize")
 
 PROVIDER_DISPLAY_NAMES: Dict[str, str] = {
     "copilot": "GitHub Copilot",
@@ -676,8 +678,8 @@ async def generate_copilot_summary(command: str, digest: str, model: str) -> str
     finally:
         try:
             await client.stop()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("Copilot client stop skipped: %s", exc)
 
 
 def generate_external_ai_summary(

@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import argparse
-from typing import Callable, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from ..ai import add_ai_cli_arguments  # noqa: F401
+from .text import pluralize
 
 
 class Repo360HelpFormatter(argparse.RawDescriptionHelpFormatter):
@@ -90,3 +91,42 @@ def add_common_scan_arguments(
         metavar="N",
         help="Worker threads (0=auto, 1-32; default: 0).",
     )
+
+
+def load_scan_credentials(
+    resolve_fn: Callable[[], Dict[str, Any]],
+) -> Optional[Tuple[Dict[str, Any], str, str, str]]:
+    """Load and validate GitHub App credentials, printing a clear error if unconfigured."""
+    creds = resolve_fn()
+    app_id = creds.get("app_id")
+    private_key = creds.get("private_key")
+    api_base_url = creds.get("api_base_url", "https://api.github.com")
+    if not app_id or not private_key:
+        print("\n\033[91m[FAIL] Missing GitHub App credentials.\033[0m")
+        print("Run 'repo360 setup' or configure REPO360_APP_ID and REPO360_APP_PRIVATE_KEY.\n")
+        return None
+    return creds, app_id, private_key, api_base_url
+
+
+def discover_scan_orgs(
+    auth: Any,
+    org_arg: str,
+    discover_fn: Callable[..., List[str]],
+    discovery_note: str = "",
+) -> Optional[Tuple[Optional[List[str]], List[str]]]:
+    """Discover installed GitHub App organizations and print standard progress messages."""
+    org_filter = [o.strip() for o in org_arg.split(",") if o.strip()] if org_arg else None
+    discovered_orgs = discover_fn(auth=auth, org_filter=org_filter)
+    if not discovered_orgs:
+        target_noun = "organization" if (org_filter and len(org_filter) == 1) else "organizations"
+        print(f"\033[91m[FAIL] No active GitHub App installations found for the specified {target_noun}.\033[0m\n")
+        return None
+    org_list_str = ", ".join(discovered_orgs)
+    print(
+        f"\033[96m[INFO]\033[0m Discovered "
+        f"{pluralize(len(discovered_orgs), 'organization', include_count=True)} "
+        f"with GitHub App installed: {org_list_str}"
+    )
+    suffix = f" {discovery_note}" if discovery_note else ""
+    print(f"\033[96m[INFO]\033[0m Auto-discovering repositories directly from GitHub App installations{suffix}...")
+    return org_filter, discovered_orgs

@@ -12,6 +12,7 @@ Provides:
 from __future__ import annotations
 
 import concurrent.futures
+import logging
 import os
 import signal
 import subprocess
@@ -33,6 +34,7 @@ _DOUBLE_SIGNAL_DEBOUNCE_SECONDS = 0.15
 
 SHUTDOWN_EVENT = threading.Event()
 _REGISTRY_LOCK = threading.Lock()
+logger = logging.getLogger("repo360.interrupts")
 _ACTIVE_PROCESSES: "weakref.WeakSet[subprocess.Popen[Any]]" = weakref.WeakSet()
 _ACTIVE_CLOSABLES: "weakref.WeakSet[Any]" = weakref.WeakSet()
 _ORIG_SUBPROCESS_RUN = subprocess.run
@@ -77,8 +79,8 @@ def terminate_active_processes() -> None:
         try:
             if proc.poll() is None:
                 proc.terminate()
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("Process terminate skipped: %s", exc)
     for proc in procs:
         try:
             if proc.poll() is None:
@@ -86,8 +88,8 @@ def terminate_active_processes() -> None:
         except Exception:
             try:
                 proc.kill()
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("Process kill skipped: %s", exc)
 
 
 def close_active_closables() -> None:
@@ -100,8 +102,8 @@ def close_active_closables() -> None:
                 res.server_close()
             elif hasattr(res, "close") and callable(res.close):
                 res.close()
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("Resource close skipped: %s", exc)
 
 
 def interruptible_sleep(seconds: float, sleep_fn: Optional[Callable[[float], Any]] = None) -> bool:
@@ -290,8 +292,8 @@ def run_interruptible_subprocess(
         try:
             for chunk in iter(lambda: stream.read(8192), empty_sentinel):
                 sink.append(chunk)
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("Stream drain ended: %s", exc)
 
     out_reader: Optional[threading.Thread] = None
     err_reader: Optional[threading.Thread] = None
@@ -326,8 +328,8 @@ def run_interruptible_subprocess(
                     if stream is not None:
                         try:
                             stream.close()
-                        except Exception:
-                            pass
+                        except Exception as exc:
+                            logger.debug("Stream close skipped on shutdown: %s", exc)
                 note_manual_interrupt()
                 raise KeyboardInterrupt
 
@@ -341,8 +343,8 @@ def run_interruptible_subprocess(
                         if stream is not None:
                             try:
                                 stream.close()
-                            except Exception:
-                                pass
+                            except Exception as exc:
+                                logger.debug("Stream close skipped on timeout: %s", exc)
                     stdout_val, stderr_val = _collect_captured()
                     raise subprocess.TimeoutExpired(cmd, timeout or 0, output=stdout_val, stderr=stderr_val)
                 wait_slice = min(poll_interval, remaining)
@@ -386,8 +388,8 @@ class InterruptController:
         try:
             sys.stdout.flush()
             sys.stderr.flush()
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("Watchdog flush skipped: %s", exc)
         self.exit_fn(exit_code)
 
     @staticmethod
@@ -432,8 +434,8 @@ class InterruptController:
         if from_os_thread and _thread is not None:
             try:
                 _thread.interrupt_main()
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("interrupt_main skipped: %s", exc)
 
     def handle_python_signal(self, signum: int, _frame: Any) -> None:
         """Python signal handler callback raising KeyboardInterrupt after starting watchdog."""
@@ -474,8 +476,8 @@ class InterruptController:
             ref = handler_type(_ctrl_handler)
             if ctypes.windll.kernel32.SetConsoleCtrlHandler(ref, True):
                 self._win_handler_ref = ref
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("Windows console handler setup skipped: %s", exc)
 
     def install(self, force_in_tests: bool = False) -> None:
         """Install Python signal handlers, silent excepthook, and native Windows console handler once."""
@@ -520,8 +522,8 @@ class InterruptController:
                 sys.stdout.flush()
             if sys.stderr and not sys.stderr.closed:
                 sys.stderr.flush()
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("Finalize exit flush skipped: %s", exc)
         self.exit_fn(code)
 
     def reset(self) -> None:
