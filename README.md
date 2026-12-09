@@ -32,7 +32,7 @@ Platform governance, compliance, engineering intelligence, FinOps, and Copilot-p
 
 ## Required GitHub App Permissions
 
-Create a **GitHub App** in your organization or account settings with the permissions below, install it on your target organization(s), and save its **App ID** (`REPO360_APP_ID`) and generated **RSA private key `.pem`** (`REPO360_APP_PRIVATE_KEY`) for use during setup.
+Create a **GitHub App** in your organization or account settings with the permissions below, install it on your target organization(s), and save its **App ID** and generated **RSA private key `.pem`** for use during setup.
 
 Core audit permissions are **read-only**. Add write permissions only if using `/go`, `/admin`, or organization ruleset auditing.
 
