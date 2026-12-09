@@ -387,3 +387,15 @@ def test_render_structured_markdown_uses_requested_lookback_or_point_in_time(tmp
         artifact_name="art",
     )
     assert "**Window:** Point-in-time snapshot" in md_audit
+
+
+def test_extract_workbook_digest_handles_empty_and_corrupt_files(tmp_path: Path) -> None:
+    from repo360.chatops.summarize import extract_workbook_digest
+
+    empty_msg = extract_workbook_digest(tmp_path, command="audit")
+    assert "No .xlsx workbooks" in empty_msg
+
+    bad_xlsx = tmp_path / "repo360_audit_bad.xlsx"
+    bad_xlsx.write_text("not a real zip", encoding="utf-8")
+    corrupt_msg = extract_workbook_digest(tmp_path, command="audit", target_workbook=bad_xlsx)
+    assert "Unable to read workbook" in corrupt_msg

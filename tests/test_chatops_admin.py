@@ -236,3 +236,59 @@ def test_execute_admin_action_all_branches() -> None:
     summary = render_admin_summary(actor="alice", dry_run=True, results=[], run_url="https://example.com/run/1")
     assert "Dry Run" in summary
     assert "`@alice`" in summary
+
+
+def test_admin_async_main_blocks_unauthorized_and_executes_dry_run(tmp_path, monkeypatch) -> None:
+    import sys
+    from pathlib import Path
+    from unittest.mock import MagicMock
+    from repo360.chatops.admin_actions import _async_main
+
+    summary_file = Path(tmp_path) / "admin_summary.md"
+    monkeypatch.setenv("REPO360_APP_ID", "123")
+    monkeypatch.setenv("REPO360_APP_PRIVATE_KEY", "fake-pem")
+    monkeypatch.setenv("COMMENT_ACTOR", "bob")
+    monkeypatch.setenv("COMMENT_ACTOR_TYPE", "User")
+    monkeypatch.setenv("COMMENT_REST", "set actions retention to 90 days on o/r dry run")
+    monkeypatch.setenv("SUMMARY_PATH", str(summary_file))
+    monkeypatch.setenv("GH_REPO", "o/r")
+    monkeypatch.setenv("ISSUE_NUMBER", "1")
+    monkeypatch.setenv("GITHUB_TOKEN", "gh-tok")
+
+    fake_client = MagicMock()
+    fake_client.start = AsyncMock()
+    fake_client.stop = AsyncMock()
+    fake_copilot_mod = SimpleNamespace(CopilotClient=MagicMock(return_value=fake_client))
+
+    mock_plan = [{"action": "retention", "scope": "repo", "target": "o/r", "days": 90}]
+
+    with (
+        patch.dict(sys.modules, {"copilot": fake_copilot_mod}),
+        patch("repo360.chatops.admin_actions.GitHubAppAuth") as m_auth,
+        patch("repo360.chatops.admin_actions.discover_accessible_repos", return_value={"o/r": {"installation_id": 1}}),
+        patch("repo360.chatops.admin_actions.fetch_issue_context", return_value=""),
+        patch("repo360.chatops.admin_actions.resolve_admin_plan_async", new=AsyncMock(return_value=mock_plan)),
+        patch("repo360.chatops.admin_actions.verify_caller_admin", return_value=(False, "User `@bob` lacks admin permission.")),
+    ):
+        m_auth.return_value.get_installation_token.return_value = "inst-tok"
+        rc = asyncio.run(_async_main())
+
+    assert rc == 0
+    assert "lacks admin permission" in summary_file.read_text(encoding="utf-8")
+
+    with (
+        patch.dict(sys.modules, {"copilot": fake_copilot_mod}),
+        patch("repo360.chatops.admin_actions.GitHubAppAuth") as m_auth2,
+        patch("repo360.chatops.admin_actions.discover_accessible_repos", return_value={"o/r": {"installation_id": 1}}),
+        patch("repo360.chatops.admin_actions.fetch_issue_context", return_value=""),
+        patch("repo360.chatops.admin_actions.resolve_admin_plan_async", new=AsyncMock(return_value=mock_plan)),
+        patch("repo360.chatops.admin_actions.verify_caller_admin", return_value=(True, "")),
+        patch("repo360.chatops.admin_actions.fetch_current_state", return_value="`30 days`"),
+    ):
+        m_auth2.return_value.get_installation_token.return_value = "inst-tok"
+        rc2 = asyncio.run(_async_main())
+
+    assert rc2 == 0
+    out_md = summary_file.read_text(encoding="utf-8")
+    assert "Dry Run" in out_md
+    assert "`90 days`" in out_md

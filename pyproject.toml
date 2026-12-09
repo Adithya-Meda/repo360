@@ -100,3 +100,14 @@ line-length = 140
 # Correctness (F, E9), bug-prone patterns (B), and high-signal security rules (S)
 select = ["F", "E9", "B", "S113", "S301", "S307", "S324", "S501", "S506", "S602", "S604", "S605"]
 ignore = ["B905"]
+
+[tool.coverage.run]
+source = ["repo360"]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "if __name__ == .__main__.:",
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+]

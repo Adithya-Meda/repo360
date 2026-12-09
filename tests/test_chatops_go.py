@@ -166,3 +166,68 @@ def test_execute_remediation_plan_handles_skip_existing_and_pr_open() -> None:
     assert rows[1]["status"] == "ℹ️ No Workflows Found"
     assert rows[2]["status"] == "✅ PR Opened"
     assert rows[2]["pr"] == "https://github.com/org/repo/pull/1"
+
+
+def test_open_multi_file_pr_and_error_paths() -> None:
+    import pytest
+    from repo360.chatops.go_remediate import open_multi_file_pr, open_remediation_pr
+
+    ref_ok = SimpleNamespace(raise_for_status=lambda: None, json=lambda: {"object": {"sha": "abc123"}})
+    branch_ok = SimpleNamespace(status_code=201, text="")
+    put_ok = SimpleNamespace(status_code=201, text="")
+    pr_ok = SimpleNamespace(status_code=201, text="", json=lambda: {"html_url": "https://github.com/o/r/pull/42"})
+
+    with (
+        patch("repo360.chatops.go_remediate.requests.get", return_value=ref_ok),
+        patch("repo360.chatops.go_remediate.requests.post", side_effect=[branch_ok, pr_ok]),
+        patch("repo360.chatops.go_remediate.requests.put", return_value=put_ok),
+    ):
+        url = open_multi_file_pr(
+            api_base="https://api.github.com",
+            owner="o",
+            repo="r",
+            default_branch="main",
+            check="concurrency",
+            title="Add concurrency",
+            file_updates=[{"path": ".github/workflows/ci.yml", "sha": "oldsha", "content": "name: CI\n"}],
+            rationale="Prevent duplicate runs",
+            run_id="1",
+            token="tok",
+            issue_url="https://github.com/o/r/issues/1",
+        )
+    assert url == "https://github.com/o/r/pull/42"
+
+    with (
+        patch("repo360.chatops.go_remediate.requests.get", return_value=ref_ok),
+        patch("repo360.chatops.go_remediate.requests.post", side_effect=[branch_ok, pr_ok]),
+        patch("repo360.chatops.go_remediate.requests.put", return_value=put_ok),
+    ):
+        assert open_remediation_pr("https://api.github.com", "o", "r", "main", "codeowners", ".github/CODEOWNERS", "* @alice\n", "ok", "1", "tok", "url") == "https://github.com/o/r/pull/42"
+
+    branch_fail = SimpleNamespace(status_code=422, text="Reference already exists")
+    with (
+        patch("repo360.chatops.go_remediate.requests.get", return_value=ref_ok),
+        patch("repo360.chatops.go_remediate.requests.post", return_value=branch_fail),
+        pytest.raises(RuntimeError, match="Failed to create branch"),
+    ):
+        open_multi_file_pr("https://api.github.com", "o", "r", "main", "codeowners", "t", [{"path": "p", "sha": None, "content": "x"}], "r", "1", "tok", "u")
+
+
+def test_list_workflow_files_decodes_base64() -> None:
+    import base64
+    from repo360.chatops.go_remediate import list_workflow_files
+
+    encoded = base64.b64encode(b"name: CI\non: push\n").decode("ascii")
+    list_resp = SimpleNamespace(
+        ok=True,
+        json=lambda: [
+            {"name": "ci.yml", "path": ".github/workflows/ci.yml", "sha": "s1"},
+            {"name": "README.md", "path": ".github/workflows/README.md", "sha": "s2"},
+        ],
+    )
+    file_resp = SimpleNamespace(ok=True, json=lambda: {"content": encoded, "sha": "s1"})
+    with patch("repo360.chatops.go_remediate.requests.get", side_effect=[list_resp, file_resp]):
+        files = list_workflow_files("https://api.github.com", "o", "r", "main", "tok")
+    assert len(files) == 1
+    assert files[0]["path"] == ".github/workflows/ci.yml"
+    assert "name: CI" in files[0]["content"]

@@ -274,3 +274,36 @@ def test_installation_repositories_are_not_capped_at_5000(mock_client: Repo360Cl
     with patch.object(mock_client, "get", side_effect=fake_get):
         repos = inspector.list_installation_repositories(installation_id=1)
     assert len(repos) == total
+
+
+def test_repo_inspector_403_diagnostics_and_branch_protection_gap(mock_client: Repo360Client) -> None:
+    """Verify 403 diagnostic classifies SAML SSO, plan tier, and missing App permissions."""
+    import requests
+
+    inspector = RepoInspector(client=mock_client)
+
+    def _http_403(msg: str, headers=None):
+        resp = MagicMock()
+        resp.status_code = 403
+        resp.headers = headers or {}
+        resp.json.return_value = {"message": msg}
+        resp.text = msg
+        return requests.exceptions.HTTPError("403 Forbidden", response=resp)
+
+    saml_msg = inspector._describe_forbidden_error(_http_403("Resource protected by organization SAML enforcement"), "/orgs/o", "hint", org="o")
+    assert "SAML SSO" in saml_msg
+
+    plan_msg = inspector._describe_forbidden_error(_http_403("Upgrade to GitHub Enterprise to use this feature"), "/orgs/o", "hint", org="o")
+    assert "plan tier" in plan_msg
+
+    mock_client.auth.get_installation_permissions = MagicMock(return_value={"administration": "read"})
+    write_msg = inspector._describe_forbidden_error(
+        _http_403("Must have admin rights"),
+        "/orgs/o/rulesets",
+        "grant write",
+        org="o",
+        permission_key="administration",
+        endpoint_requires_write=True,
+    )
+    assert "administration=read" in write_msg
+    assert "administration=write" in write_msg
