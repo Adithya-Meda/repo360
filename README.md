@@ -11,9 +11,8 @@ Platform governance, compliance, engineering intelligence, FinOps, and Copilot-p
 
 - **GitHub App:** Installed on your target organization(s) or repositories.
 - **Admin Access:** Required to install the GitHub App and add repository secrets/variables.
-- **GitHub Copilot** *(for ChatOps)*: Enabled on the hub repository/organization (`copilot-requests: write`).
+- **GitHub Copilot:** Enabled on the repository/organization (`copilot-requests: write` for ChatOps; Node.js/`npm` for Local CLI Copilot summaries, auto-installing `@github/copilot` into `~/.repo360/tools`).
 - **Python 3.10+ & [pipx](https://pypa.github.io/pipx/)** *(for Local CLI only)*.
-- **Node.js (`@github/copilot` npm package)** *(for Copilot Executive Summaries in Local CLI — auto-installed into `~/.repo360/tools` when `npm` is available)*.
 - **External AI Key** *(optional, Local CLI)*: Google Gemini, OpenAI, or Anthropic key when enabling AI insights.
 
 ---
