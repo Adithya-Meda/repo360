@@ -76,20 +76,25 @@ runs:
         TARGET_ORG: ${{ steps.parse.outputs.org }}
         TARGET_REPOS: ${{ steps.parse.outputs.repos }}
         LOOKBACK_DAYS: ${{ steps.parse.outputs.lookback_days }}
+        NEEDS_AI_PARSE: ${{ steps.parse.outputs.needs_ai_parse }}
       run: |
-        SCOPE_DESC="across all installed orgs"
-        if [ -n "$TARGET_REPOS" ]; then
-          SCOPE_DESC="on \`$TARGET_REPOS\`"
-        elif [ -n "$TARGET_ORG" ]; then
-          SCOPE_DESC="on \`$TARGET_ORG\`"
+        if [ "$NEEDS_AI_PARSE" = "true" ]; then
+          BODY="$(printf '**Repo360** — Understanding your `/%s` request and running the scan (requested by `@%s`)...  \n_Results will be posted here once complete._' "$COMMAND" "$COMMENT_ACTOR")"
+        else
+          SCOPE_DESC="across all installed orgs"
+          if [ -n "$TARGET_REPOS" ]; then
+            SCOPE_DESC="on \`$TARGET_REPOS\`"
+          elif [ -n "$TARGET_ORG" ]; then
+            SCOPE_DESC="on \`$TARGET_ORG\`"
+          fi
+          WIN_DESC=""
+          if [ "$LOOKBACK_DAYS" = "0" ]; then
+            WIN_DESC=" (Window: Full History)"
+          elif [ -n "$LOOKBACK_DAYS" ]; then
+            WIN_DESC=" (Window: ${LOOKBACK_DAYS} days)"
+          fi
+          BODY="$(printf '**Repo360** — Running `/%s` %s%s (requested by `@%s`)...  \n_Results will be posted here once complete._' "$COMMAND" "$SCOPE_DESC" "$WIN_DESC" "$COMMENT_ACTOR")"
         fi
-        WIN_DESC=""
-        if [ "$LOOKBACK_DAYS" = "0" ]; then
-          WIN_DESC=" (Window: Full History)"
-        elif [ -n "$LOOKBACK_DAYS" ]; then
-          WIN_DESC=" (Window: ${LOOKBACK_DAYS} days)"
-        fi
-        BODY="$(printf '**Repo360** — Running `/%s` %s%s (requested by `@%s`)...  \n_Results will be posted here once complete._' "$COMMAND" "$SCOPE_DESC" "$WIN_DESC" "$COMMENT_ACTOR")"
         gh issue comment "$ISSUE_NUMBER" --body "$BODY"
 
     - name: "Set up Node.js for Copilot CLI"
