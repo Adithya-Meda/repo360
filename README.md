@@ -37,7 +37,7 @@ Create a **GitHub App** in your organization or account settings with the permis
 Core audit permissions are **read-only**. Add write permissions only if using `/go`, `/admin`, or organization ruleset auditing.
 
 ### Read-Only Permissions
-| Permission | Scope | Feature |
+| Permission | Scope | Required For |
 | :--- | :--- | :--- |
 | `actions: read` | Repository | `audit`, `runners`, `finops`, `dora` |
 | `administration: read` | Repository | `audit`, `runners`, `bypass` |
@@ -68,7 +68,7 @@ Core audit permissions are **read-only**. Add write permissions only if using `/
 | Method | Use Case |
 | :--- | :--- |
 | **[Method 1: Repo360 ChatOps](#method-1-repo360-chatops-github-copilot--issue-slash-commands)** | Issue slash commands with Copilot |
-| **[Method 2: Local CLI](#method-2-local-cli)** | Ad-hoc local scans & Excel reports |
+| **[Method 2: Local CLI](#method-2-local-cli)** | Ad-hoc local scans |
 
 ### Method 1: Repo360 ChatOps (GitHub Copilot + Issue Slash Commands)
 
@@ -104,17 +104,17 @@ jobs:
 3. Comment on any Issue in that repository (`/admin` requires admin privileges on the target repository or organization):
 
 ```text
-/all --org MyOrg
-/go add codeowners for my-repo with * @org-admin, /scripts/ @platform-team
-/admin set actions retention to 90 days on my-repo and add dependabot config on my-repo dry run
+/all for <OrgName>
+/go add codeowners for <RepoName> with * @org-admin, /scripts/ @platform-team
+/admin set actions retention to 90 days and add dependabot config on <RepoName> dry run
 ```
 
 #### ChatOps Slash Commands (GitHub Issues)
 | Command | Description |
 | :--- | :--- |
-| `/audit`, `/activity`, `/runners`, `/finops`, `/dora`, `/bypass`, `/all` | Run audits, upload `.xlsx` workbooks, and post a Copilot Executive Summary on the Issue. Supports `--org OrgA,OrgB`. |
+| `/audit`, `/activity`, `/runners`, `/finops`, `/dora`, `/bypass`, `/all` | Run audits, upload `.xlsx` workbooks, and post a Copilot Executive Summary on the Issue. |
 | `/go <instruction>` | Open Pull Requests for governance files (`CODEOWNERS`, `dependabot.yml`, Copilot instructions, templates, `devcontainer.json`, `.pre-commit-config.yaml`) and workflow hardening (`sha_pinning`, `concurrency`, `workflow_retention`). |
-| `/admin <instruction>` | Caller-gated admin actions across repos/orgs (`retention`, `token_permissions`, `push_protection`, `archive` with `confirm`, and governance PRs) with a Current vs. Proposed/After table. Supports `dry run`. |
+| `/admin <instruction>` | Caller-gated admin actions across repos/orgs (`retention`, `token_permissions`, `push_protection`, `archive` with `confirm`, and governance PRs) with a Current vs. Proposed/After table for `dry run`. |
 
 ---
 
@@ -126,13 +126,12 @@ jobs:
    ```
 2. **Configure (one-time):**
    ```bash
-   repo360 setup --org <your-org>
+   repo360 setup
    ```
 3. **Run:**
    ```bash
    repo360 audit
-   repo360 dora --org OrgAlpha,OrgBeta
-   repo360 audit --require-ai yes # Require external AI insights during the audit
+   repo360 dora
    ```
    *(When GitHub Copilot or an external AI provider is configured via `repo360 setup`, an AI Executive Summary is generated automatically after each scan.)*
 
@@ -160,11 +159,7 @@ jobs:
 ## Legal Disclaimers
 
 ### Trademarks & Non-Affiliation
-* **GitHub**: GitHub and the GitHub logo are registered trademarks of GitHub, Inc. or Microsoft Corporation. Repo360 is an independent open-source project and is not affiliated with, endorsed by, sponsored by, or supported by GitHub, Inc. or Microsoft Corporation.
-* **AI Providers**: Google, OpenAI, Anthropic, and other third-party trademarks referenced in documentation or configuration are the property of their respective trademark holders. Repo360 is an independent project and is not affiliated with, endorsed by, or sponsored by any AI model provider.
-
-### Advisory & Informational Purpose
-Repo360 and its generated audit reports, metrics, DORA classifications, and AI-assisted insights are provided for informational, diagnostic, and governance analysis purposes only. They do not constitute formal legal, regulatory, or compliance certification. Users are solely responsible for evaluating, testing, and applying security configurations and changes within their environments.
+GitHub, Microsoft, Google, OpenAI, Anthropic, and all other third-party names and logos referenced in this project are trademarks of their respective owners. Repo360 is an independent open-source project and is not affiliated with, endorsed by, sponsored by, or supported by any of them.
 
 ---
 
