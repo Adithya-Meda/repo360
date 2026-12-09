@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 import sys
 from typing import Any, Dict, List, Sequence
 
@@ -79,6 +80,30 @@ def _normalize_repos(
     return matched
 
 
+def _prioritize_repos_for_prompt(
+    accessible_repos: Sequence[str],
+    comment_rest: str,
+    limit: int = 100,
+) -> List[str]:
+    """Put repos matching tokens in `comment_rest` first so large orgs still surface mentioned repos."""
+    if len(accessible_repos) <= limit:
+        return list(accessible_repos)
+    comment_low = comment_rest.lower()
+    tokens = {tok for tok in re.findall(r"[a-z0-9][a-z0-9._-]*", comment_low) if len(tok) >= 3}
+
+    def _rank(full_name: str) -> int:
+        full_low = full_name.lower()
+        short_low = full_low.split("/", 1)[-1]
+        if full_low in comment_low or short_low in tokens:
+            return 0
+        if any(tok in short_low for tok in tokens):
+            return 1
+        return 2
+
+    ranked = sorted(accessible_repos, key=_rank)
+    return ranked[:limit]
+
+
 async def resolve_audit_intent_async(
     command: str,
     comment_rest: str,
@@ -90,7 +115,8 @@ async def resolve_audit_intent_async(
     """Use Copilot to extract structured audit scope from free-form natural-language text."""
     accessible_orgs = sorted({r.split("/", 1)[0] for r in accessible_repos if "/" in r})
     orgs_str = ", ".join(accessible_orgs[:50]) if accessible_orgs else "(none)"
-    repos_str = ", ".join(accessible_repos[:100]) if accessible_repos else "(none)"
+    prioritized_repos = _prioritize_repos_for_prompt(accessible_repos, comment_rest, limit=100)
+    repos_str = ", ".join(prioritized_repos) if prioritized_repos else "(none)"
 
     prompt = (
         f"Extract the audit scope from this Repo360 ChatOps comment.\n"

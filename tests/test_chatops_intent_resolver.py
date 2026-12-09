@@ -160,3 +160,13 @@ def test_intent_resolver_main_stops_on_out_of_scope_request(tmp_path: Path, monk
     summary_text = summary_file.read_text(encoding="utf-8")
     assert "Unsupported Request" in summary_text
     assert "cannot delete branches" in summary_text
+
+
+def test_prioritize_repos_surfaces_mentioned_repo_beyond_100():
+    """Repos mentioned in the prompt are surfaced even when the org has >100 repositories."""
+    from repo360.chatops.intent_resolver import _prioritize_repos_for_prompt
+
+    many_repos = [f"BigOrg/app-{i:03d}" for i in range(250)] + ["BigOrg/zeta-payments"]
+    selected = _prioritize_repos_for_prompt(many_repos, "check zeta-payments last 30 days", limit=100)
+    assert len(selected) == 100
+    assert selected[0] == "BigOrg/zeta-payments"
