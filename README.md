@@ -9,7 +9,7 @@ Platform governance, compliance, engineering intelligence, FinOps, and Copilot-p
 
 ## Prerequisites
 
-- **GitHub App:** Installed on your target organization(s) or repositories.
+- **GitHub App:** Installed on your target organization.
 - **Admin Access:** Required to install the GitHub App and add repository secrets/variables.
 - **GitHub Copilot** *(ChatOps & Local CLI)*: Active Copilot access for AI executive summaries and ChatOps actions.
 - **Python 3.10+ & [pipx](https://pypa.github.io/pipx/)** *(for Local CLI only)*.
