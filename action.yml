@@ -64,6 +64,31 @@ runs:
         MSYS2_ENV_CONV_EXCL: "COMMENT_BODY;COMMENT_REST"
       run: python -m repo360.chatops.parse_command
 
+    - name: "Post Help Comment"
+      if: steps.parse.outputs.mode == 'help'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github_token }}
+        GH_REPO: ${{ github.repository }}
+        ISSUE_NUMBER: ${{ github.event.issue.number }}
+      run: |
+        gh issue comment "$ISSUE_NUMBER" --body-file - << 'EOF'
+        ### Repo360 ChatOps Commands
+
+        | Command | Description | Example |
+        | :--- | :--- | :--- |
+        | `/audit` | Security & governance compliance audit | `/audit for MyOrg` |
+        | `/activity` | Contributor commits, PRs & reviews | `/activity for my-repo last 30 days` |
+        | `/runners` | Self-hosted Actions runner utilization | `/runners across MyOrg` |
+        | `/finops` | Storage, artifacts & cache profiling | `/finops for MyOrg` |
+        | `/dora` | DORA delivery & recovery metrics | `/dora on my-repo past quarter` |
+        | `/bypass` | Push-protection & ruleset bypasses | `/bypass for MyOrg last 90 days` |
+        | `/all` | Run all analytics & audit modules | `/all for MyOrg` |
+        | `/go` | Open governance/hardening PRs | `/go add codeowners for my-repo` |
+        | `/admin` | Apply caller-gated admin settings | `/admin set actions retention to 90 days on my-repo dry run` |
+        | `/help` | Show this command reference | `/help` |
+        EOF
+
     - name: "Reply for Unsupported Slash Command"
       if: steps.parse.outputs.unsupported_command != ''
       shell: bash
@@ -74,7 +99,7 @@ runs:
         UNSUPPORTED_CMD: ${{ steps.parse.outputs.unsupported_command }}
         COMMENT_ACTOR: ${{ github.event.comment.user.login }}
       run: |
-        BODY="$(printf '## ⚠️ Repo360 — Unsupported Command `/%s`\n\n**Requested by:** `@%s`\n\n`/%s` is not a recognized Repo360 command.\n\n**Supported Commands:**\n- **Audits & Analytics:** `/audit`, `/activity`, `/runners`, `/finops`, `/dora`, `/bypass`, `/all`\n- **Governance & Admin:** `/go <instruction>`, `/admin <instruction>`' "$UNSUPPORTED_CMD" "$COMMENT_ACTOR" "$UNSUPPORTED_CMD")"
+        BODY="$(printf '## ⚠️ Repo360 — Unsupported Command `/%s`\n\n**Requested by:** `@%s`\n\n`/%s` is not a recognized Repo360 command. Run `/help` for supported commands and examples.' "$UNSUPPORTED_CMD" "$COMMENT_ACTOR" "$UNSUPPORTED_CMD")"
         gh issue comment "$ISSUE_NUMBER" --body "$BODY"
 
     - name: "Acknowledge Command on Issue"

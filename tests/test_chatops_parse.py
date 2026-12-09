@@ -105,3 +105,11 @@ def test_parse_comment_detects_unsupported_slash_command_without_matching_paths(
     plain = parse_comment("Looks good to me!")
     assert plain.triggered is False
     assert plain.unsupported_command == ""
+
+
+def test_parse_comment_supports_help_without_triggering_scan():
+    help_cmd = parse_comment("/help")
+    assert help_cmd.triggered is False
+    assert help_cmd.mode == "help"
+    assert help_cmd.command == "help"
+    assert help_cmd.unsupported_command == ""
