@@ -99,7 +99,7 @@ jobs:
           export PATH="$HOME/.local/bin:$PATH"
           pipx install .
           repo360 version
-          repo360 audit --mock-mode --require-ai no --output-dir "$RUNNER_TEMP/repo360-e2e"
+          repo360 audit --mock-mode --output-dir "$RUNNER_TEMP/repo360-e2e"
           ls -lh "$RUNNER_TEMP/repo360-e2e"/*.xlsx
           repo360 uninstall --yes
           hash -r
