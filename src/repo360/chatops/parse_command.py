@@ -147,6 +147,7 @@ class ParsedCommand:
     lookback_days: str = ""
     include_archived: bool = False
     repos: str = ""
+    needs_ai_parse: bool = False
 
 
 def parse_comment(body: str, default_org: str = "") -> ParsedCommand:
@@ -177,6 +178,7 @@ def parse_comment(body: str, default_org: str = "") -> ParsedCommand:
         lookback_days = ""
         include_archived = False
         repos = ""
+        needs_ai_parse = False
         flags = {f"collect_{name}": "false" for name in AUDIT_COMMANDS if name != "all"}
     else:
         mode = "audit"
@@ -195,6 +197,12 @@ def parse_comment(body: str, default_org: str = "") -> ParsedCommand:
             org = _extract_natural_orgs(rest_first, default_org)
         lookback_days = _extract_lookback_days(rest_first)
         include_archived = bool(_ARCHIVED_RE.search(rest_first))
+        non_flag_text = _ORG_FLAG_RE.sub(" ", rest_first)
+        non_flag_text = _REPO_FLAG_RE.sub(" ", non_flag_text)
+        non_flag_text = _LOOKBACK_FLAG_RE.sub(" ", non_flag_text)
+        non_flag_text = _ARCHIVED_RE.sub(" ", non_flag_text).strip()
+        has_explicit_org = bool(_ORG_FLAG_RE.search(rest_first) or _ORG_NATURAL_RE.search(rest_first))
+        needs_ai_parse = bool(non_flag_text) and not (has_explicit_org and repos and lookback_days)
         flags = {
             f"collect_{name}": ("true" if (cmd == "all" or cmd == name) else "false")
             for name in AUDIT_COMMANDS
@@ -211,6 +219,7 @@ def parse_comment(body: str, default_org: str = "") -> ParsedCommand:
         lookback_days=lookback_days,
         include_archived=include_archived,
         repos=repos,
+        needs_ai_parse=needs_ai_parse,
     )
 
 
@@ -224,6 +233,7 @@ def write_github_outputs(parsed: ParsedCommand, output_path: str) -> None:
         f"lookback_days={parsed.lookback_days}",
         f"include_archived={'true' if parsed.include_archived else 'false'}",
         f"repos={parsed.repos}",
+        f"needs_ai_parse={'true' if parsed.needs_ai_parse else 'false'}",
     ]
     for key, val in parsed.flags.items():
         single_lines.append(f"{key}={val}")

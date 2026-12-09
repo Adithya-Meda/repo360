@@ -1,0 +1,108 @@
+"""Tests for the Copilot natural-language intent resolver and hybrid parse_command flag."""
+
+import asyncio
+from pathlib import Path
+from unittest.mock import AsyncMock, patch
+
+from repo360.chatops.intent_resolver import (
+    main as intent_main,
+    merge_resolved_intent,
+    resolve_audit_intent_async,
+)
+from repo360.chatops.parse_command import parse_comment
+
+
+def test_parse_comment_sets_needs_ai_parse_appropriately():
+    """Explicit flags or bare commands skip AI fallback; free-form text triggers it."""
+    assert parse_comment("/all").needs_ai_parse is False
+    assert parse_comment("/all --org MyOrg").needs_ai_parse is False
+    assert parse_comment("/all check everything on my-org from last quarter").needs_ai_parse is True
+    assert parse_comment("/go add codeowners").needs_ai_parse is False
+
+
+def test_resolve_audit_intent_validates_against_accessible_repos():
+    """AI-extracted orgs and repos are strictly filtered against accessible installations."""
+    accessible = ["MyOrg/backend", "MyOrg/frontend", "OtherOrg/api"]
+
+    with patch(
+        "repo360.chatops.intent_resolver._copilot_json",
+        new=AsyncMock(
+            return_value={
+                "orgs": ["myorg", "UnauthorizedOrg"],
+                "repos": ["backend", "UnauthorizedOrg/secret"],
+                "lookback_days": 90,
+                "include_archived": True,
+            }
+        ),
+    ):
+        res = asyncio.run(
+            resolve_audit_intent_async(
+                command="all",
+                comment_rest="check backend in myorg for the past quarter with archived",
+                accessible_repos=accessible,
+            )
+        )
+
+    assert res == {
+        "org": "MyOrg",
+        "repos": "MyOrg/backend",
+        "lookback_days": "90",
+        "include_archived": True,
+    }
+
+
+def test_merge_resolved_intent_prefers_explicit_regex_values():
+    """Explicit regex values take precedence over AI-resolved fields."""
+    merged = merge_resolved_intent(
+        regex_org="DefaultOrg",
+        regex_repos="",
+        regex_lookback_days="30",
+        regex_include_archived=False,
+        ai_intent={
+            "org": "MyOrg",
+            "repos": "MyOrg/api",
+            "lookback_days": "90",
+            "include_archived": True,
+        },
+        default_org="DefaultOrg",
+    )
+    assert merged == {
+        "org": "MyOrg",
+        "repos": "MyOrg/api",
+        "lookback_days": "30",
+        "include_archived": True,
+    }
+
+
+def test_merge_resolved_intent_drops_inaccessible_regex_noise():
+    """Regex-captured noise or inaccessible orgs are dropped when accessible_orgs is known."""
+    merged = merge_resolved_intent(
+        regex_org="general,FakeOrg",
+        regex_repos="",
+        regex_lookback_days="",
+        regex_include_archived=False,
+        ai_intent={"org": "MyOrg", "repos": "", "lookback_days": "", "include_archived": False},
+        default_org="DefaultOrg",
+        accessible_orgs=["MyOrg", "AcmeCorp"],
+    )
+    assert merged["org"] == "MyOrg"
+
+
+def test_intent_resolver_main_falls_back_gracefully_without_app_creds(tmp_path: Path, monkeypatch):
+    """When GitHub App credentials are absent or AI fails, regex values are preserved."""
+    out_file = tmp_path / "github_output.txt"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(out_file))
+    monkeypatch.setenv("COMMENT_REST", "check MyOrg")
+    monkeypatch.setenv("INPUT_ORG", "DefaultOrg")
+    monkeypatch.setenv("INPUT_REPOS", "")
+    monkeypatch.setenv("INPUT_LOOKBACK_DAYS", "30")
+    monkeypatch.setenv("INPUT_INCLUDE_ARCHIVED", "false")
+    monkeypatch.delenv("REPO360_APP_ID", raising=False)
+    monkeypatch.delenv("REPO360_APP_PRIVATE_KEY", raising=False)
+
+    rc = intent_main()
+    assert rc == 0
+    content = out_file.read_text(encoding="utf-8")
+    assert "org=DefaultOrg\n" in content
+    assert "lookback_days=30\n" in content
+    assert "include_archived=false\n" in content
