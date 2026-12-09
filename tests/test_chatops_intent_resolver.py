@@ -21,7 +21,7 @@ def test_parse_comment_sets_needs_ai_parse_appropriately():
 
 
 def test_resolve_audit_intent_validates_against_accessible_repos():
-    """AI-extracted orgs and repos are strictly filtered against accessible installations."""
+    """AI-extracted orgs are filtered to accessible orgs; unknown repos are preserved for repo_scope warning."""
     accessible = ["MyOrg/backend", "MyOrg/frontend", "OtherOrg/api"]
 
     with patch(
@@ -38,14 +38,14 @@ def test_resolve_audit_intent_validates_against_accessible_repos():
         res = asyncio.run(
             resolve_audit_intent_async(
                 command="all",
-                comment_rest="check backend in myorg for the past quarter with archived",
+                comment_rest="check backend and UnauthorizedOrg/secret in myorg for the past quarter with archived",
                 accessible_repos=accessible,
             )
         )
 
     assert res == {
         "org": "MyOrg",
-        "repos": "MyOrg/backend",
+        "repos": "MyOrg/backend,UnauthorizedOrg/secret",
         "lookback_days": "90",
         "include_archived": True,
     }

@@ -61,12 +61,17 @@ def _normalize_repos(
         tok_low = tok.lower()
         if "/" in tok_low:
             canon = by_full.get(tok_low)
-            if canon and canon not in matched:
-                matched.append(canon)
+            target = canon or tok
+            if target not in matched:
+                matched.append(target)
         else:
-            for canon in by_short.get(tok_low, []):
-                if canon not in matched:
-                    matched.append(canon)
+            matches = by_short.get(tok_low, [])
+            if matches:
+                for canon in matches:
+                    if canon not in matched:
+                        matched.append(canon)
+            elif tok not in matched:
+                matched.append(tok)
     return matched
 
 
@@ -92,7 +97,7 @@ async def resolve_audit_intent_async(
         f"Accessible repositories: {repos_str}\n\n"
         f"Rules:\n"
         f"- `orgs`: exact organization names from Accessible organizations requested by the user (empty array if none named).\n"
-        f"- `repos`: exact `owner/repo` names from Accessible repositories requested by the user (empty array if all repos).\n"
+        f"- `repos`: repository names requested by the user (match to exact `owner/repo` from Accessible repositories when present; if the user explicitly names an unknown or inaccessible repository, still include that requested name as-is; return [] only if no specific repositories were requested).\n"
         f"- `lookback_days`: integer number of days (e.g. 7 for a week, 30 for a month, 90 for a quarter, 365 for a year, 0 for all-time/full history), or null if not mentioned.\n"
         f"- `include_archived`: true only if the user asks to include archived repositories, otherwise false."
     )
