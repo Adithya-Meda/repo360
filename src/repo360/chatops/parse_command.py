@@ -14,6 +14,7 @@ _CMD_RE = re.compile(
     r"^/(audit|activity|runners|finops|dora|bypass|all|go|admin)(?:\s+(.*))?$",
     re.IGNORECASE,
 )
+_UNKNOWN_CMD_RE = re.compile(r"^/([A-Za-z0-9][A-Za-z0-9_-]{0,40})(?:\s|$)")
 _ORG_FLAG_RE = re.compile(r"(?:^|\s)--org(?:=|\s+)([A-Za-z0-9][A-Za-z0-9,._-]*)(?:\s|$)")
 _LOOKBACK_FLAG_RE = re.compile(r"(?:^|\s)--(?:lookback-days|days)(?:=|\s+)(\d+)(?:\s|$)", re.IGNORECASE)
 _ALL_TIME_RE = re.compile(r"\b(?:all[\s-]+time|full\s+history|entire\s+history)\b", re.IGNORECASE)
@@ -148,6 +149,7 @@ class ParsedCommand:
     include_archived: bool = False
     repos: str = ""
     needs_ai_parse: bool = False
+    unsupported_command: str = ""
 
 
 def parse_comment(body: str, default_org: str = "") -> ParsedCommand:
@@ -157,6 +159,8 @@ def parse_comment(body: str, default_org: str = "") -> ParsedCommand:
     first_line = lines[0].strip() if lines else ""
     match = _CMD_RE.match(first_line)
     if not match:
+        unknown_match = _UNKNOWN_CMD_RE.match(first_line)
+        unsupported_cmd = unknown_match.group(1).lower() if unknown_match else ""
         return ParsedCommand(
             triggered=False,
             mode="",
@@ -164,6 +168,7 @@ def parse_comment(body: str, default_org: str = "") -> ParsedCommand:
             org="",
             comment_rest="",
             flags={f"collect_{c}": "false" for c in AUDIT_COMMANDS if c != "all"},
+            unsupported_command=unsupported_cmd,
         )
 
     cmd = match.group(1).lower()
@@ -234,6 +239,7 @@ def write_github_outputs(parsed: ParsedCommand, output_path: str) -> None:
         f"include_archived={'true' if parsed.include_archived else 'false'}",
         f"repos={parsed.repos}",
         f"needs_ai_parse={'true' if parsed.needs_ai_parse else 'false'}",
+        f"unsupported_command={parsed.unsupported_command}",
     ]
     for key, val in parsed.flags.items():
         single_lines.append(f"{key}={val}")

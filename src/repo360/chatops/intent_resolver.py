@@ -18,8 +18,9 @@ INTENT_SCHEMA: Dict[str, Any] = {
         "repos": {"type": "array", "items": {"type": "string"}},
         "lookback_days": {"type": ["integer", "null"]},
         "include_archived": {"type": "boolean"},
+        "unsupported_request_reason": {"type": "string"},
     },
-    "required": ["orgs", "repos", "lookback_days", "include_archived"],
+    "required": ["orgs", "repos", "lookback_days", "include_archived", "unsupported_request_reason"],
 }
 
 
@@ -102,7 +103,8 @@ async def resolve_audit_intent_async(
         f"- `orgs`: organization names requested by the user (match to exact name from Accessible organizations when present; if the user explicitly names an unknown or inaccessible organization, still include that requested name as-is; return [] only if no specific organizations were requested).\n"
         f"- `repos`: repository names requested by the user (match to exact `owner/repo` from Accessible repositories when present; if the user explicitly names an unknown or inaccessible repository, still include that requested name as-is; return [] only if no specific repositories were requested).\n"
         f"- `lookback_days`: integer number of days (e.g. 7 for a week, 30 for a month, 90 for a quarter, 365 for a year, 0 for all-time/full history), or null if not mentioned.\n"
-        f"- `include_archived`: true only if the user asks to include archived repositories, otherwise false."
+        f"- `include_archived`: true only if the user asks to include archived repositories, otherwise false.\n"
+        f"- `unsupported_request_reason`: if the user asks for an action outside Repo360's read-only `/{command}` analytics/audit scope (e.g. deleting branches/repos, deploying code, merging PRs, sending emails, or unrelated general/off-topic requests), provide a concise 1-sentence boundary message explaining what `/{command}` supports (mention `/go` for governance PRs or `/admin` for admin settings if relevant); otherwise return `\"\"`."
     )
     data = await _copilot_json(prompt, INTENT_SCHEMA, model, client=client)
     if not data:
@@ -123,6 +125,7 @@ async def resolve_audit_intent_async(
         "repos": ",".join(repos),
         "lookback_days": lookback_days,
         "include_archived": bool(data.get("include_archived", False)),
+        "unsupported_request_reason": str(data.get("unsupported_request_reason") or "").strip(),
     }
 
 
@@ -168,6 +171,7 @@ def merge_resolved_intent(
         "repos": final_repos,
         "lookback_days": final_days,
         "include_archived": final_arch,
+        "unsupported_request_reason": str(ai_intent.get("unsupported_request_reason") or "").strip(),
     }
 
 
@@ -188,11 +192,14 @@ def main() -> int:
         "repos": regex_repos,
         "lookback_days": regex_days,
         "include_archived": regex_arch,
+        "unsupported_request_reason": "",
     }
 
     app_id = os.environ.get("REPO360_APP_ID", "").strip()
     private_key = os.environ.get("REPO360_APP_PRIVATE_KEY", "").strip()
     api_base = os.environ.get("GITHUB_API_URL", "https://api.github.com").rstrip("/")
+    summary_path_str = os.environ.get("SUMMARY_PATH", "").strip()
+    actor = os.environ.get("COMMENT_ACTOR", "").strip()
 
     if comment_rest and app_id and private_key:
         try:
@@ -222,12 +229,28 @@ def main() -> int:
         except Exception as exc:
             print(f"::warning::Copilot natural-language scope fallback skipped: {exc}")
 
+    out_of_scope_reason = str(resolved.get("unsupported_request_reason") or "").strip()
+    out_of_scope = bool(out_of_scope_reason)
+    if out_of_scope and summary_path_str:
+        from pathlib import Path
+
+        who = f"**Requested by:** `@{actor}`\n\n" if actor else ""
+        Path(summary_path_str).write_text(
+            f"## ⚠️ Repo360 `/{command}` — Unsupported Request\n\n"
+            f"{who}"
+            f"{out_of_scope_reason}\n\n"
+            f"**Supported `/ {command}` scope:** Read-only GitHub organization/repository analytics and compliance reporting. "
+            f"Use `/go` for governance PRs or `/admin` for supported repository/organization settings.\n".replace("/ ", "/"),
+            encoding="utf-8",
+        )
+
     if output_path:
         with open(output_path, "a", encoding="utf-8", newline="\n") as fh:
             fh.write(f"org={resolved['org']}\n")
             fh.write(f"repos={resolved['repos']}\n")
             fh.write(f"lookback_days={resolved['lookback_days']}\n")
             fh.write(f"include_archived={'true' if resolved['include_archived'] else 'false'}\n")
+            fh.write(f"out_of_scope={'true' if out_of_scope else 'false'}\n")
     else:
         print(resolved)
     return 0

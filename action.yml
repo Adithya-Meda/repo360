@@ -64,6 +64,19 @@ runs:
         MSYS2_ENV_CONV_EXCL: "COMMENT_BODY;COMMENT_REST"
       run: python -m repo360.chatops.parse_command
 
+    - name: "Reply for Unsupported Slash Command"
+      if: steps.parse.outputs.unsupported_command != ''
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github_token }}
+        GH_REPO: ${{ github.repository }}
+        ISSUE_NUMBER: ${{ github.event.issue.number }}
+        UNSUPPORTED_CMD: ${{ steps.parse.outputs.unsupported_command }}
+        COMMENT_ACTOR: ${{ github.event.comment.user.login }}
+      run: |
+        BODY="$(printf '## ⚠️ Repo360 — Unsupported Command `/%s`\n\n**Requested by:** `@%s`\n\n`/%s` is not a recognized Repo360 command.\n\n**Supported Commands:**\n- **Audits & Analytics:** `/audit`, `/activity`, `/runners`, `/finops`, `/dora`, `/bypass`, `/all`\n- **Governance & Admin:** `/go <instruction>`, `/admin <instruction>`' "$UNSUPPORTED_CMD" "$COMMENT_ACTOR" "$UNSUPPORTED_CMD")"
+        gh issue comment "$ISSUE_NUMBER" --body "$BODY"
+
     - name: "Acknowledge Command on Issue"
       if: steps.parse.outputs.triggered == 'true'
       shell: bash
@@ -128,6 +141,8 @@ runs:
         INPUT_INCLUDE_ARCHIVED: ${{ steps.parse.outputs.include_archived }}
         DEFAULT_ORG: ${{ inputs.org }}
         COPILOT_MODEL: ${{ inputs.copilot_model }}
+        COMMENT_ACTOR: ${{ github.event.comment.user.login }}
+        SUMMARY_PATH: "${{ runner.temp }}/repo360-summary.md"
         MSYS_NO_PATHCONV: "1"
         MSYS2_ARG_CONV_EXCL: "*"
         MSYS2_ENV_CONV_EXCL: "COMMENT_BODY;COMMENT_REST"
@@ -135,7 +150,7 @@ runs:
 
     - name: "Check Repo Scope Access"
       id: scope
-      if: steps.parse.outputs.triggered == 'true' && steps.parse.outputs.mode == 'audit' && ((steps.nl_scope.outputs.repos || steps.parse.outputs.repos) != '' || (steps.nl_scope.outputs.org || steps.parse.outputs.org) != '')
+      if: steps.parse.outputs.triggered == 'true' && steps.parse.outputs.mode == 'audit' && steps.nl_scope.outputs.out_of_scope != 'true' && ((steps.nl_scope.outputs.repos || steps.parse.outputs.repos) != '' || (steps.nl_scope.outputs.org || steps.parse.outputs.org) != '')
       shell: bash
       env:
         REPO360_APP_ID: ${{ inputs.app_id }}
@@ -148,7 +163,7 @@ runs:
       run: python -m repo360.chatops.repo_scope
 
     - name: "Run ChatOps Audit"
-      if: steps.parse.outputs.triggered == 'true' && steps.parse.outputs.mode == 'audit' && steps.scope.outputs.has_access != 'false'
+      if: steps.parse.outputs.triggered == 'true' && steps.parse.outputs.mode == 'audit' && steps.nl_scope.outputs.out_of_scope != 'true' && steps.scope.outputs.has_access != 'false'
       shell: bash
       env:
         PYTHONUTF8: "1"
@@ -188,7 +203,7 @@ runs:
         true
 
     - name: "Generate Copilot Executive Summary"
-      if: steps.parse.outputs.triggered == 'true' && steps.parse.outputs.mode == 'audit' && steps.scope.outputs.has_access != 'false'
+      if: steps.parse.outputs.triggered == 'true' && steps.parse.outputs.mode == 'audit' && steps.nl_scope.outputs.out_of_scope != 'true' && steps.scope.outputs.has_access != 'false'
       shell: bash
       env:
         GITHUB_TOKEN: ${{ inputs.github_token }}
@@ -207,7 +222,7 @@ runs:
       run: python -m repo360.chatops.summarize
 
     - name: "Upload ChatOps Excel Report Artifact"
-      if: steps.parse.outputs.triggered == 'true' && steps.parse.outputs.mode == 'audit' && steps.scope.outputs.has_access != 'false'
+      if: steps.parse.outputs.triggered == 'true' && steps.parse.outputs.mode == 'audit' && steps.nl_scope.outputs.out_of_scope != 'true' && steps.scope.outputs.has_access != 'false'
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
       with:
         name: repo360-${{ steps.parse.outputs.command }}-run-${{ github.run_id }}

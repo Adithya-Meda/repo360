@@ -48,6 +48,7 @@ def test_resolve_audit_intent_validates_against_accessible_repos():
         "repos": "MyOrg/backend,UnauthorizedOrg/secret",
         "lookback_days": "90",
         "include_archived": True,
+        "unsupported_request_reason": "",
     }
 
 
@@ -71,6 +72,7 @@ def test_merge_resolved_intent_prefers_explicit_regex_values():
         "repos": "MyOrg/api",
         "lookback_days": "30",
         "include_archived": True,
+        "unsupported_request_reason": "",
     }
 
 
@@ -120,3 +122,41 @@ def test_intent_resolver_main_falls_back_gracefully_without_app_creds(tmp_path: 
     assert "org=DefaultOrg\n" in content
     assert "lookback_days=30\n" in content
     assert "include_archived=false\n" in content
+    assert "out_of_scope=false\n" in content
+
+
+def test_intent_resolver_main_stops_on_out_of_scope_request(tmp_path: Path, monkeypatch):
+    """When Copilot flags an out-of-scope request, out_of_scope=true and a boundary comment is written."""
+    out_file = tmp_path / "github_output.txt"
+    summary_file = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(out_file))
+    monkeypatch.setenv("SUMMARY_PATH", str(summary_file))
+    monkeypatch.setenv("COMMENT_REST", "delete the main branch")
+    monkeypatch.setenv("REPO360_COMMAND", "dora")
+    monkeypatch.setenv("COMMENT_ACTOR", "alice")
+    monkeypatch.setenv("REPO360_APP_ID", "123")
+    monkeypatch.setenv("REPO360_APP_PRIVATE_KEY", "fake-key")
+
+    with (
+        patch("repo360.chatops.intent_resolver.GitHubAppAuth"),
+        patch("repo360.chatops.intent_resolver.discover_accessible_repos", return_value={"MyOrg/repo360": {}}),
+        patch(
+            "repo360.chatops.intent_resolver._copilot_json",
+            new=AsyncMock(
+                return_value={
+                    "orgs": [],
+                    "repos": [],
+                    "lookback_days": None,
+                    "include_archived": False,
+                    "unsupported_request_reason": "/dora only computes read-only delivery metrics and cannot delete branches.",
+                }
+            ),
+        ),
+    ):
+        rc = intent_main()
+
+    assert rc == 0
+    assert "out_of_scope=true\n" in out_file.read_text(encoding="utf-8")
+    summary_text = summary_file.read_text(encoding="utf-8")
+    assert "Unsupported Request" in summary_text
+    assert "cannot delete branches" in summary_text

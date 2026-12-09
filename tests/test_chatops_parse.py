@@ -91,3 +91,17 @@ def test_parse_natural_language_repo_scope() -> None:
     assert p3.repos == "repo360,wisebizops"
     assert p3.org == ""
     assert p3.lookback_days == "14"
+
+
+def test_parse_comment_detects_unsupported_slash_command_without_matching_paths():
+    bad = parse_comment("/abypass for MyOrg")
+    assert bad.triggered is False
+    assert bad.unsupported_command == "abypass"
+
+    path_comment = parse_comment("/usr/bin/python script.py")
+    assert path_comment.triggered is False
+    assert path_comment.unsupported_command == ""
+
+    plain = parse_comment("Looks good to me!")
+    assert plain.triggered is False
+    assert plain.unsupported_command == ""
