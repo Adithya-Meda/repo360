@@ -44,7 +44,7 @@ def test_resolve_audit_intent_validates_against_accessible_repos():
         )
 
     assert res == {
-        "org": "MyOrg",
+        "org": "MyOrg,UnauthorizedOrg",
         "repos": "MyOrg/backend,UnauthorizedOrg/secret",
         "lookback_days": "90",
         "include_archived": True,
@@ -74,10 +74,24 @@ def test_merge_resolved_intent_prefers_explicit_regex_values():
     }
 
 
-def test_merge_resolved_intent_drops_inaccessible_regex_noise():
-    """Regex-captured noise or inaccessible orgs are dropped when accessible_orgs is known."""
+def test_merge_resolved_intent_keeps_unrecognized_org_when_no_valid_ai_org():
+    """Regex-captured unknown org is preserved for repo_scope warning when AI finds no valid org."""
     merged = merge_resolved_intent(
-        regex_org="general,FakeOrg",
+        regex_org="FakeOrg",
+        regex_repos="",
+        regex_lookback_days="",
+        regex_include_archived=False,
+        ai_intent={"org": "", "repos": "", "lookback_days": "", "include_archived": False},
+        default_org="DefaultOrg",
+        accessible_orgs=["MyOrg", "AcmeCorp"],
+    )
+    assert merged["org"] == "FakeOrg"
+
+
+def test_merge_resolved_intent_overrides_regex_noise_when_ai_finds_valid_org():
+    """Regex noise word (like 'general') is overridden when AI resolves a valid accessible org."""
+    merged = merge_resolved_intent(
+        regex_org="general",
         regex_repos="",
         regex_lookback_days="",
         regex_include_archived=False,

@@ -24,14 +24,17 @@ INTENT_SCHEMA: Dict[str, Any] = {
 
 
 def _normalize_orgs(raw_orgs: Sequence[str], accessible_orgs: Sequence[str]) -> List[str]:
-    """Validate and canonicalize extracted org names against accessible GitHub App orgs."""
+    """Canonicalize matching org names against accessible GitHub App orgs; preserve unknown orgs for scope warnings."""
     if not accessible_orgs:
         return [o.strip() for o in raw_orgs if str(o).strip()]
     lookup = {o.lower(): o for o in accessible_orgs}
     matched: List[str] = []
     for item in raw_orgs:
-        canon = lookup.get(str(item).strip().lower())
-        if canon and canon not in matched:
+        tok = str(item).strip()
+        if not tok:
+            continue
+        canon = lookup.get(tok.lower()) or tok
+        if canon not in matched:
             matched.append(canon)
     return matched
 
@@ -96,7 +99,7 @@ async def resolve_audit_intent_async(
         f"Accessible organizations: {orgs_str}\n"
         f"Accessible repositories: {repos_str}\n\n"
         f"Rules:\n"
-        f"- `orgs`: exact organization names from Accessible organizations requested by the user (empty array if none named).\n"
+        f"- `orgs`: organization names requested by the user (match to exact name from Accessible organizations when present; if the user explicitly names an unknown or inaccessible organization, still include that requested name as-is; return [] only if no specific organizations were requested).\n"
         f"- `repos`: repository names requested by the user (match to exact `owner/repo` from Accessible repositories when present; if the user explicitly names an unknown or inaccessible repository, still include that requested name as-is; return [] only if no specific repositories were requested).\n"
         f"- `lookback_days`: integer number of days (e.g. 7 for a week, 30 for a month, 90 for a quarter, 365 for a year, 0 for all-time/full history), or null if not mentioned.\n"
         f"- `include_archived`: true only if the user asks to include archived repositories, otherwise false."
@@ -141,8 +144,17 @@ def merge_resolved_intent(
     final_repos = regex_repos.strip() or ai_repos
     if regex_org.strip() and regex_org.strip() != default_org.strip():
         raw_orgs = [o.strip() for o in regex_org.split(",") if o.strip()]
-        validated = _normalize_orgs(raw_orgs, accessible_orgs) if accessible_orgs else raw_orgs
-        final_org = ",".join(validated) if validated else ai_org
+        if accessible_orgs:
+            acc_lookup = {o.lower(): o for o in accessible_orgs}
+            has_valid_regex_org = any(o.lower() in acc_lookup for o in raw_orgs)
+            if has_valid_regex_org:
+                final_org = ",".join(acc_lookup.get(o.lower(), o) for o in raw_orgs)
+            elif ai_org:
+                final_org = ai_org
+            else:
+                final_org = ",".join(raw_orgs)
+        else:
+            final_org = regex_org.strip()
     elif ai_org:
         final_org = ai_org
     else:

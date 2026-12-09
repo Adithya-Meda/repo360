@@ -1053,14 +1053,23 @@ def main() -> int:
         ai_engine=ai_engine,
         summary_target=summary_target,
     )
+    missing_orgs = [o.strip() for o in os.environ.get("REPO360_MISSING_ORGS", "").split(",") if o.strip()]
     missing_repos = [r.strip() for r in os.environ.get("REPO360_MISSING_REPOS", "").split(",") if r.strip()]
+    warning_parts: list[str] = []
+    if missing_orgs:
+        org_str = ", ".join(f"`{o}`" for o in missing_orgs)
+        warning_parts.append(
+            f"> ⚠️ **Organization Access Warning:** The GitHub App does not have access to: {org_str}. "
+            f"Those organizations were skipped.\n\n"
+        )
     if missing_repos:
         missing_str = ", ".join(f"`{r}`" for r in missing_repos)
-        warning_banner = (
+        warning_parts.append(
             f"> ⚠️ **Repository Access Warning:** The GitHub App does not have access to: {missing_str}. "
             f"Those repositories were skipped.\n\n"
         )
-        markdown = warning_banner + markdown
+    if warning_parts:
+        markdown = "".join(warning_parts) + markdown
     summary_path.write_text(markdown, encoding="utf-8")
     print(f"Wrote {summary_path} ({len(markdown)} bytes)")
     return 0

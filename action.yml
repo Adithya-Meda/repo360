@@ -135,7 +135,7 @@ runs:
 
     - name: "Check Repo Scope Access"
       id: scope
-      if: steps.parse.outputs.triggered == 'true' && steps.parse.outputs.mode == 'audit' && (steps.nl_scope.outputs.repos || steps.parse.outputs.repos) != ''
+      if: steps.parse.outputs.triggered == 'true' && steps.parse.outputs.mode == 'audit' && ((steps.nl_scope.outputs.repos || steps.parse.outputs.repos) != '' || (steps.nl_scope.outputs.org || steps.parse.outputs.org) != '')
       shell: bash
       env:
         REPO360_APP_ID: ${{ inputs.app_id }}
@@ -155,7 +155,7 @@ runs:
         PYTHONIOENCODING: "utf-8"
         REPO360_APP_ID: ${{ inputs.app_id }}
         REPO360_APP_PRIVATE_KEY: ${{ inputs.private_key }}
-        INPUT_ORG: ${{ steps.nl_scope.outputs.org || steps.parse.outputs.org }}
+        INPUT_ORG: ${{ steps.scope.outputs.accessible_orgs || steps.nl_scope.outputs.org || steps.parse.outputs.org }}
         REPO360_REPO_FILTER: ${{ steps.scope.outputs.accessible_repos || steps.nl_scope.outputs.repos || steps.parse.outputs.repos }}
         INPUT_LOOKBACK_DAYS: ${{ steps.nl_scope.outputs.lookback_days || steps.parse.outputs.lookback_days }}
         INPUT_INCLUDE_ARCHIVED: ${{ steps.nl_scope.outputs.include_archived || steps.parse.outputs.include_archived }}
@@ -198,9 +198,10 @@ runs:
         RUN_URL: "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
         COMMENT_ACTOR: ${{ github.event.comment.user.login }}
         COPILOT_MODEL: ${{ inputs.copilot_model }}
-        REPO360_TARGET_ORG: ${{ steps.nl_scope.outputs.org || steps.parse.outputs.org }}
+        REPO360_TARGET_ORG: ${{ steps.scope.outputs.accessible_orgs || steps.nl_scope.outputs.org || steps.parse.outputs.org }}
         REPO360_REPO_FILTER: ${{ steps.scope.outputs.accessible_repos || steps.nl_scope.outputs.repos || steps.parse.outputs.repos }}
         REPO360_LOOKBACK_DAYS: ${{ steps.nl_scope.outputs.lookback_days || steps.parse.outputs.lookback_days }}
+        REPO360_MISSING_ORGS: ${{ steps.scope.outputs.missing_orgs }}
         REPO360_MISSING_REPOS: ${{ steps.scope.outputs.missing_repos }}
         SUMMARY_PATH: "${{ runner.temp }}/repo360-summary.md"
       run: python -m repo360.chatops.summarize
