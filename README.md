@@ -115,6 +115,7 @@ jobs:
 | `/audit`, `/activity`, `/runners`, `/finops`, `/dora`, `/bypass`, `/all` | Run audits, upload `.xlsx` workbooks, and post a Copilot Executive Summary on the Issue. |
 | `/go <instruction>` | Open Pull Requests for governance files (`CODEOWNERS`, `dependabot.yml`, Copilot instructions, templates, `devcontainer.json`, `.pre-commit-config.yaml`) and workflow hardening (`sha_pinning`, `concurrency`, `workflow_retention`). |
 | `/admin <instruction>` | Caller-gated admin actions across repos/orgs (`retention`, `token_permissions`, `push_protection`, `archive` with `confirm`, and governance PRs) with a Current vs. Proposed/After table for `dry run`. |
+| `/help` | Show supported slash commands and sample usage. |
 
 ---
 
