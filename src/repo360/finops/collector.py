@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import fnmatch
 import logging
+import os
 import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
@@ -917,7 +918,41 @@ def collect_finops_data(
             max_cap=8,
             thread_name_prefix="finops-org-signals",
         )
+        repo_scoped = bool(os.environ.get("REPO360_REPO_FILTER", "").strip())
         for o, pkgs, cache_repos, org_ret, lfs_map, lfs_oids, rel_map, billing, errs in org_batches:
+            allowed_repos = targets_by_org.get(o.lower(), set())
+            if repo_scoped:
+                pkgs = [p for p in pkgs if p.repo_name and p.repo_name.lower() in allowed_repos]
+                filtered_items = [
+                    it for it in billing.items
+                    if it.scope and it.scope.lower() in allowed_repos
+                ]
+                billing = OrgBillingSummary(
+                    org=billing.org,
+                    period=billing.period,
+                    gross_amount_usd=sum(it.gross_amount for it in filtered_items),
+                    discount_amount_usd=sum(it.discount_amount for it in filtered_items),
+                    net_amount_usd=sum(it.net_amount for it in filtered_items),
+                    actions_compute_minutes=sum(
+                        it.quantity for it in filtered_items if "minute" in it.unit_type.lower()
+                    ),
+                    actions_storage_gb_hours=sum(
+                        it.quantity for it in filtered_items
+                        if "actions" in it.sku.lower() and "storage" in it.sku.lower()
+                    ),
+                    git_lfs_gb_hours=sum(
+                        it.quantity for it in filtered_items
+                        if "lfs" in it.sku.lower() and "storage" in it.sku.lower()
+                    ),
+                    packages_gb_hours=sum(
+                        it.quantity for it in filtered_items
+                        if "package" in it.product.lower() or "package" in it.sku.lower()
+                    ),
+                    items=filtered_items,
+                    repo_lfs_gb_hours={
+                        k: v for k, v in billing.repo_lfs_gb_hours.items() if k in allowed_repos
+                    },
+                )
             org_packages[o] = pkgs
             org_cache_repos[o.lower()] = cache_repos
             org_retention_defaults[o.lower()] = org_ret
@@ -1138,7 +1173,6 @@ def build_finops_rows(
         for art in p.artifacts:
             created_ist = fmt_timestamp(art.created_at)
             expires_ist = fmt_timestamp(art.expires_at)
-            policy_flag = "Default (90 Days)" if art.is_default_90_day else f"{art.retention_days} Days"
             status_flag = "Expired" if art.expired else "Active"
             run_id_val = str(art.workflow_run_id) if art.workflow_run_id else "-"
             artifact_rows.append([
@@ -1150,7 +1184,6 @@ def build_finops_rows(
                 created_ist,
                 expires_ist,
                 art.retention_days,
-                policy_flag,
                 status_flag,
                 run_id_val,
                 repo_policy_label,

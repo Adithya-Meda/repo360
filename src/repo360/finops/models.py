@@ -66,11 +66,10 @@ FINOPS_ARTIFACT_HEADERS = (
     "Size (MB)",
     f"Created ({LOCAL_TZ_NAME})",
     f"Expires ({LOCAL_TZ_NAME})",
-    "Retention Days",
-    "Default 90-Day Policy",
+    "Artifact Retention (Days)",
     "Status",
     "Workflow Run ID",
-    "Repo Policy (Days)",
+    "Repo Default Policy (Days)",
 )
 
 FINOPS_CACHE_PACKAGE_HEADERS = (

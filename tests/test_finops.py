@@ -165,7 +165,7 @@ def test_build_finops_rows():
     assert len(artifact_rows) == 1
     assert artifact_rows[0][0] == "fintech-org"
     assert artifact_rows[0][3] == "app-binaries"
-    assert artifact_rows[0][10] == "999"
+    assert artifact_rows[0][9] == "999"
 
     assert len(cache_package_rows) == 1
     assert cache_package_rows[0][2] == "Package (container)"
@@ -607,7 +607,7 @@ def test_finops_retention_rounding_precision_lfs_and_billing(tmp_path: Path):
     assert any(row[2] == "Release Asset" for row in cp_rows)
     assert any(row[1] == "MyShuttle-Java" and "Shared LFS OID" in str(row[7]) for row in cp_rows)
     assert art_rows[0][7] == 60
-    assert art_rows[0][11] == "90 Days"
+    assert art_rows[0][10] == "90 Days"
 
     out_xlsx = tmp_path / "finops_prod.xlsx"
     write_finops_workbook(
@@ -716,5 +716,131 @@ def test_finops_billing_period_and_cache_hygiene_scope(tmp_path):
     cache_rec = next(r for r in ai_recs if r[1] == "Cache Hygiene")
     assert cache_rec[2] == "25 Actions Caches"
     assert "25 Actions Caches" in cache_rec[2]
+
+
+def test_finops_repo_filter_excludes_org_wide_and_other_repos(tmp_path: Path, monkeypatch) -> None:
+    """When REPO360_REPO_FILTER is set, org-wide billing and other repos' packages are excluded."""
+    from repo360.finops.collector import build_billing_rows, collect_finops_data
+
+    monkeypatch.setenv("REPO360_REPO_FILTER", "EMU-Playground/Repo360-CentralHub")
+
+    client = MagicMock()
+    client.graphql.return_value = {
+        "data": {
+            "organization": {
+                "packages": {
+                    "pageInfo": {"hasNextPage": False, "endCursor": None},
+                    "nodes": [
+                        {
+                            "id": "p-target",
+                            "name": "centralhub-img",
+                            "packageType": "CONTAINER",
+                            "repository": {"name": "Repo360-CentralHub"},
+                            "versions": {
+                                "pageInfo": {"hasNextPage": False, "endCursor": None},
+                                "nodes": [{"id": "v1", "files": {"pageInfo": {"hasNextPage": False}, "nodes": [{"size": 1000}]}}],
+                            },
+                        },
+                        {
+                            "id": "p-other",
+                            "name": "other-img",
+                            "packageType": "CONTAINER",
+                            "repository": {"name": "Other-Repo"},
+                            "versions": {
+                                "pageInfo": {"hasNextPage": False, "endCursor": None},
+                                "nodes": [{"id": "v2", "files": {"pageInfo": {"hasNextPage": False}, "nodes": [{"size": 1000}]}}],
+                            },
+                        },
+                    ],
+                }
+            }
+        }
+    }
+
+    def _get(org, path, params=None):
+        if path.endswith("/settings/billing/usage/summary"):
+            return {
+                "timePeriod": {"year": 2026, "month": 12},
+                "usageItems": [
+                    {
+                        "product": "ghas",
+                        "sku": "ghas_code_security_licenses",
+                        "grossQuantity": 1.2,
+                        "grossAmount": 37.74,
+                        "discountAmount": 0.0,
+                        "netAmount": 37.74,
+                        "unitType": "UserMonths",
+                    }
+                ],
+            }
+        if path.endswith("/settings/billing/usage"):
+            return {
+                "usageItems": [
+                    {
+                        "product": "actions",
+                        "sku": "Actions Linux",
+                        "quantity": 12.0,
+                        "grossAmount": 0.096,
+                        "discountAmount": 0.096,
+                        "netAmount": 0.0,
+                        "unitType": "Minutes",
+                        "repositoryName": "Repo360-CentralHub",
+                    },
+                    {
+                        "product": "actions",
+                        "sku": "Actions Linux",
+                        "quantity": 500.0,
+                        "grossAmount": 4.0,
+                        "discountAmount": 0.0,
+                        "netAmount": 4.0,
+                        "unitType": "Minutes",
+                        "repositoryName": "Other-Repo",
+                    },
+                ]
+            }
+        return {}
+
+    def _paginate(org, path, params=None):
+        if path.endswith("/packages") and (params or {}).get("package_type") == "container":
+            return [
+                {
+                    "id": 101,
+                    "name": "centralhub-img",
+                    "package_type": "container",
+                    "version_count": 1,
+                    "repository": {"name": "Repo360-CentralHub"},
+                },
+                {
+                    "id": 102,
+                    "name": "other-img",
+                    "package_type": "container",
+                    "version_count": 1,
+                    "repository": {"name": "Other-Repo"},
+                },
+            ]
+        return []
+
+    client.get.side_effect = _get
+    client.paginate_enveloped.return_value = []
+    client.paginate.side_effect = _paginate
+
+    billing_out = {}
+    profiles, org_pkgs = collect_finops_data(
+        client,
+        ["EMU-Playground"],
+        [("EMU-Playground", "Repo360-CentralHub")],
+        FinOpsConfig(output_dir=str(tmp_path)),
+        {("emu-playground", "repo360-centralhub"): {"size": 10, "private": True}},
+        billing_out=billing_out,
+    )
+
+    assert len(profiles) == 1
+    assert [p.name for p in org_pkgs["EMU-Playground"]] == ["centralhub-img"]
+    bill_rows = build_billing_rows(billing_out)
+    assert len(bill_rows) == 1
+    assert bill_rows[0][1] == "Repo360-CentralHub"
+    assert billing_out["EMU-Playground"].net_amount_usd == 0.0
+    assert billing_out["EMU-Playground"].actions_compute_minutes == 12.0
+
 
 

@@ -334,17 +334,19 @@ def render_structured_markdown(
     win_val = _escape_md_cell(payload.get("scope_window", ""))
     req_lookback = os.environ.get("REPO360_LOOKBACK_DAYS", "").strip()
     cmd_low = command.strip().lower()
-    if not win_val or "not reported" in win_val.lower():
-        if req_lookback == "0":
-            win_val = "Full History (All-Time)"
-        elif req_lookback.isdigit():
-            win_val = f"{req_lookback} days"
-        elif cmd_low == "bypass":
-            win_val = "30 days (default)"
+    if req_lookback == "0":
+        win_val = "All time"
+    elif req_lookback.isdigit():
+        win_val = f"Last {req_lookback} days"
+    elif cmd_low == "finops":
+        win_val = "Current snapshot"
+    elif not win_val or "not reported" in win_val.lower():
+        if cmd_low == "bypass":
+            win_val = "Last 30 days"
         elif cmd_low in ("activity", "runners", "dora", "all"):
-            win_val = "90 days (default)"
-        elif cmd_low in ("audit", "finops"):
-            win_val = "Point-in-time snapshot"
+            win_val = "Last 90 days"
+        elif cmd_low == "audit":
+            win_val = "Current snapshot"
     gen_val = _escape_md_cell(payload.get("scope_generated", ""))
     if "not reported" in gen_val.lower():
         gen_val = ""
@@ -465,7 +467,7 @@ def _build_summary_prompt(command: str, digest: str, include_schema: bool = Fals
         {
             "scope_organization": "OrgName",
             "scope_repositories": "42",
-            "scope_window": "90 days",
+            "scope_window": "Last 90 days",
             "scope_generated": "07-12-2026 12:00 UTC",
             "executive_overview": "2-4 sentence overall assessment naming key repos and priorities.",
             "key_metrics": [{"metric": "Repositories Audited", "value": "42"}],
@@ -484,11 +486,12 @@ def _build_summary_prompt(command: str, digest: str, include_schema: bool = Fals
         f"{schema_note}"
         f"STRICT GROUNDING RULES:\n"
         f"- Analyze ALL sheets present in the digest below (not just the first sheet).\n"
-        f"- Populate `scope_organization`, `scope_repositories`, `scope_window`, `scope_generated`, and `executive_overview` (2-4 sentences).\n"
+        f"- Populate `scope_organization`, `scope_repositories`, `scope_window` (use friendly phrasing like `Last 30 days`, `Last 90 days`, or `Current snapshot` — avoid acronyms like `YTD`), `scope_generated`, and `executive_overview` (2-4 sentences).\n"
         f"- Write 2-3 informative sentences per finding, impact, and recommended action, explicitly naming affected repositories, workflows, or contributors and exact numbers.\n"
         f"- Every number, percentage, repository name, actor name, and sheet name MUST come verbatim from the digest below.\n"
         f"- Do NOT hallucinate, fabricate, extrapolate, or assume any repository, user, workflow, metric, or root cause not explicitly present in the digest.\n"
         f"- If a detail or metric is missing from the digest, omit it or state that it was not reported rather than guessing.\n"
+        f"- For `/finops`: artifact retention shorter than the repo default policy (e.g. 60 days vs 90-day repo default) is cost-efficient, NOT a risk; and Billing & Compute Usage rows with `[Org Monthly Summary]` or `[Org-Level]` reflect organization-wide spend, not a single repository.\n"
         f"- Do NOT use emojis or state that AI insights were not enabled.\n\n"
         f"Below is the extracted digest from ALL sheets of the generated Excel report:\n\n"
         f"{digest[:28000]}"

@@ -376,7 +376,7 @@ def test_render_structured_markdown_uses_requested_lookback_or_point_in_time(tmp
         run_url="https://github.com/org/repo/actions/runs/1",
         artifact_name="art",
     )
-    assert "**Window:** 45 days" in md_all
+    assert "**Window:** Last 45 days" in md_all
 
     monkeypatch.delenv("REPO360_LOOKBACK_DAYS", raising=False)
     md_audit = render_structured_markdown(
@@ -386,7 +386,17 @@ def test_render_structured_markdown_uses_requested_lookback_or_point_in_time(tmp
         run_url="https://github.com/org/repo/actions/runs/1",
         artifact_name="art",
     )
-    assert "**Window:** Point-in-time snapshot" in md_audit
+    assert "**Window:** Current snapshot" in md_audit
+
+    finops_payload = dict(payload, scope_window="Billing period 12-2026 (current) and Year-to-Date (YTD)")
+    md_finops = render_structured_markdown(
+        command="finops",
+        raw_ai_output=json.dumps(finops_payload),
+        workbooks=[tmp_path / "repo360_finops.xlsx"],
+        run_url="https://github.com/org/repo/actions/runs/1",
+        artifact_name="art",
+    )
+    assert "**Window:** Current snapshot" in md_finops
 
 
 def test_extract_workbook_digest_handles_empty_and_corrupt_files(tmp_path: Path) -> None:
