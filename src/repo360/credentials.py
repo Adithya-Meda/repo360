@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import time
 from typing import Any, Dict, Optional
 
@@ -29,28 +30,43 @@ def resolve_user_config_dir() -> str:
     return os.path.expanduser("~/.repo360")
 
 
-def enforce_strict_permissions(file_path: str, mode: int = 0o600) -> None:
+def _validate_safe_path(file_path: str, allowed_base: Optional[str] = None) -> str:
+    """Resolve a path safely, rejecting null bytes and optional base-directory escapes."""
+    if not file_path or "\x00" in file_path:
+        raise ValueError("Invalid file path.")
+    resolved = os.path.realpath(os.path.abspath(os.path.expanduser(file_path)))
+    if allowed_base is not None:
+        base_real = os.path.realpath(os.path.abspath(os.path.expanduser(allowed_base)))
+        if os.path.commonpath([base_real, resolved]) != base_real:
+            raise ValueError("Path escapes allowed base directory.")
+    return resolved
+
+
+def enforce_strict_permissions(file_path: str, mode: int = 0o600, allowed_base: Optional[str] = None) -> None:
     """Enforce strict owner permissions (0600 files / 0700 dirs) with safe cross-platform fallback."""
     try:
-        os.chmod(file_path, mode)
+        safe_path = _validate_safe_path(file_path, allowed_base=allowed_base)
+        os.chmod(safe_path, mode)
     except Exception as err:
-        logger.debug("Failed setting permissions (%s) on %s: %s", oct(mode), file_path, err)
+        logger.debug("Failed setting permissions (%s) on target path (%s)", oct(mode), type(err).__name__)
 
 
 def _ensure_private_dir(path: str) -> str:
     """Create directory if absent and apply 0700 permissions on POSIX systems."""
-    os.makedirs(path, exist_ok=True)
+    safe_dir = _validate_safe_path(path)
+    os.makedirs(safe_dir, exist_ok=True)
     if os.name == "posix":
-        enforce_strict_permissions(path, mode=0o700)
-    return path
+        enforce_strict_permissions(safe_dir, mode=0o700)
+    return safe_dir
 
 
-def _write_restricted_text(file_path: str, content: str) -> None:
+def _write_restricted_text(file_path: str, content: str, allowed_base: Optional[str] = None) -> None:
     """Write sensitive text using 0600 creation mode and explicit permission hardening."""
-    fd = os.open(file_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    safe_path = _validate_safe_path(file_path, allowed_base=allowed_base)
+    fd = os.open(safe_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         f.write(content)
-    enforce_strict_permissions(file_path)
+    enforce_strict_permissions(safe_path, allowed_base=allowed_base)
 
 
 def get_user_config_dir(ensure_exists: bool = False) -> str:
@@ -81,11 +97,12 @@ def get_secrets_dir(ensure_exists: bool = False) -> str:
 def save_private_key(key_content: str, app_slug: str = "repo360", dest_dir: Optional[str] = None) -> str:
     """Save RSA private key with standardized naming convention and safe permissions."""
     today_str = time.strftime("%Y-%m-%d")
-    filename = f"{app_slug}.{today_str}.private-key.pem"
+    safe_slug = re.sub(r"[^A-Za-z0-9_.-]+", "-", (app_slug or "repo360")).strip(".-") or "repo360"
+    filename = f"{safe_slug}.{today_str}.private-key.pem"
     target_dir = _ensure_private_dir(dest_dir) if dest_dir else get_secrets_dir(ensure_exists=True)
     key_path = os.path.join(target_dir, filename)
 
-    _write_restricted_text(key_path, key_content)
+    _write_restricted_text(key_path, key_content, allowed_base=target_dir)
     return key_path
 
 
@@ -100,11 +117,12 @@ def save_user_credentials(
     llm_enabled: bool = True,
 ) -> str:
     """Persist user credentials and AI preferences to ~/.repo360/config.json."""
+    safe_key_path = _validate_safe_path(private_key_path) if private_key_path else ""
     config_data: Dict[str, Any] = {
         "github": {
             "app_id": int(app_id) if str(app_id).isdigit() else app_id,
             "installation_id": int(installation_id) if installation_id and str(installation_id).isdigit() else installation_id,
-            "private_key_path": os.path.abspath(private_key_path) if os.path.isfile(private_key_path) else private_key_path,
+            "private_key_path": safe_key_path if (safe_key_path and os.path.isfile(safe_key_path)) else private_key_path,
             "api_base_url": api_base_url.rstrip("/"),
         },
         "llm": {
@@ -115,9 +133,9 @@ def save_user_credentials(
         },
     }
 
-    _ensure_private_dir(resolve_user_config_dir())
+    config_dir = _ensure_private_dir(resolve_user_config_dir())
     config_path = get_credentials_path()
-    _write_restricted_text(config_path, json.dumps(config_data, indent=2))
+    _write_restricted_text(config_path, json.dumps(config_data, indent=2), allowed_base=config_dir)
     return config_path
 
 

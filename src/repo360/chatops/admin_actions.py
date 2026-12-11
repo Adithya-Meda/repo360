@@ -603,7 +603,13 @@ async def _async_main() -> int:
     finally:
         await client.stop()
 
-    summary_path.write_text(render_admin_summary(actor, dry_run, results, run_url), encoding="utf-8")
+    rendered = render_admin_summary(actor, dry_run, results, run_url)
+    redacted = re.sub(
+        r"(gh[psour]_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+|Bearer\s+[A-Za-z0-9._\-]+)",
+        "[REDACTED]",
+        rendered,
+    )
+    summary_path.write_text(redacted, encoding="utf-8")
     return 0
 
 

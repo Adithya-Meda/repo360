@@ -386,7 +386,8 @@ def _download_release_asset(
     try:
         headers = {"User-Agent": "Repo360-Upgrade/1.0"}
         token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
-        if token and "api.github.com" in url:
+        parsed_url = urllib.parse.urlparse(url)
+        if token and parsed_url.scheme == "https" and (parsed_url.hostname or "").lower() == "api.github.com":
             headers["Authorization"] = f"token {token}"
             headers["Accept"] = "application/octet-stream"
 

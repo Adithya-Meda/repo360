@@ -129,8 +129,9 @@ class ConfigValidator:
                     new_lines[-1] += "\n"
                 new_lines.append(f"{key}={value}\n")
 
-            with open(env_path, "w", encoding="utf-8") as f:
-                f.writelines(new_lines)
+            from .credentials import _write_restricted_text
+
+            _write_restricted_text(env_path, "".join(new_lines))
             return True
         except Exception:
             return False

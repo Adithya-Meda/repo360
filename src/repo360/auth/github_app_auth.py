@@ -11,6 +11,7 @@ import contextlib
 import email.utils
 import logging
 import os
+from pathlib import Path
 import threading
 import time
 from typing import Any, Dict, List, Optional, Tuple
@@ -236,14 +237,20 @@ class GitHubAppAuth:
         Returns:
             Validated PEM private key string.
         """
-        if os.path.isfile(key_input):
-            try:
-                with open(key_input, "r", encoding="utf-8") as key_file:
-                    content = key_file.read().strip()
-            except Exception as err:
-                raise ValueError(f"Failed to read private key file: {err}") from err
+        if "\x00" in (key_input or ""):
+            raise ValueError("Invalid private key input.")
+        stripped_input = (key_input or "").strip()
+        if "-----BEGIN" not in stripped_input and "\n" not in stripped_input and len(stripped_input) < 4096:
+            candidate_path = Path(os.path.expanduser(stripped_input)).resolve()
+            if candidate_path.is_file():
+                try:
+                    content = candidate_path.read_text(encoding="utf-8").strip()
+                except Exception as err:
+                    raise ValueError(f"Failed to read private key file: {err}") from err
+            else:
+                content = stripped_input
         else:
-            content = key_input.strip()
+            content = stripped_input
 
         # CI/CD secrets often supply base64-encoded PEM keys; a non-base64 value simply falls through to validation
         if not content.startswith("-----BEGIN"):

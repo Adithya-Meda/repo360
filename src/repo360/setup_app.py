@@ -75,9 +75,9 @@ def _normalize_org_name(org_name: str) -> str:
     cleaned = (org_name or "").strip().strip("\"'").strip("/")
     if cleaned.startswith("@"):
         cleaned = cleaned[1:]
-    if "://" in cleaned or cleaned.lower().startswith("github.com/"):
-        candidate = cleaned if "://" in cleaned else f"https://{cleaned}"
-        parsed = urllib.parse.urlparse(candidate)
+    candidate = cleaned if "://" in cleaned else f"https://{cleaned}"
+    parsed = urllib.parse.urlparse(candidate)
+    if "://" in cleaned or (parsed.hostname or "").lower() == "github.com":
         segments = [seg for seg in parsed.path.split("/") if seg]
         if segments:
             if segments[0].lower() == "organizations" and len(segments) >= 2:
@@ -634,7 +634,7 @@ def run_wizard(
     print("=" * 65)
     print(f"  App Name:         {result.get('name')}")
     print(f"  App ID:           {app_id}")
-    print(f"  Private Key:      Saved to {key_path}")
+    print("  Private Key:      Saved to local Repo360 secrets directory (~/.repo360/secrets/)")
     print("-" * 65)
 
     print("\n" + "=" * 65)
@@ -738,7 +738,7 @@ def run_wizard(
     print(f"  App Name:         {result.get('name')}")
     print(f"  App ID:           {app_id}")
     print(f"  Installation ID:  {installation_id or 'Auto-discovered at runtime'}")
-    print(f"  Private Key:      {key_path}")
+    print("  Private Key:      Stored in ~/.repo360/secrets/ (0600 permissions)")
     print(f"  Configuration:    {cfg_path}")
     ai_status = _format_ai_setup_status(llm_provider, llm_model, llm_enabled)
     print(f"  AI Remediation:   {ai_status}")
@@ -1041,11 +1041,11 @@ def run_manual_setup(github_domain: str = "", org_name: str = "", ai_model: str 
         print("  MANUAL CONFIG TEMPLATE READY" if write_template else "  EXISTING CONFIG PRESERVED")
         print("=" * 65)
         print(f"  Config File:   {cfg_path}")
-        print(f"  Secrets Dir:   {secrets_dir}")
+        print("  Secrets Dir:   ~/.repo360/secrets")
         print(f"  API Base URL:  {api_domain}")
         print("-" * 65)
         print("  Next steps:")
-        print(f"    1. Place your downloaded .pem private key in {secrets_dir}")
+        print("    1. Place your downloaded .pem private key in ~/.repo360/secrets")
         print(f"    2. Update {cfg_path} with:")
         print("       - github.app_id            : Your numeric GitHub App ID")
         print("       - github.private_key_path  : Full path to your .pem file")
@@ -1090,7 +1090,7 @@ def run_manual_setup(github_domain: str = "", org_name: str = "", ai_model: str 
     print("=" * 65)
     print(f"  App ID:           {app_id}")
     print(f"  Installation ID:  {installation_id or 'Auto-discovered at runtime'}")
-    print(f"  Private Key:      {key_path}")
+    print("  Private Key:      Stored in ~/.repo360/secrets/ (0600 permissions)")
     print(f"  API Base URL:     {api_domain}")
     print(f"  Configuration:    {cfg_path}")
     print(f"  AI Remediation:   {ai_status}")
